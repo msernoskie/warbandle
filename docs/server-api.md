@@ -80,6 +80,27 @@ What this does not stop: someone who edits the game can post a clear they did no
 stored army makes that checkable after the fact, and the limits keep it from being a way to
 flood or deface the board. Stopping it outright would need the server to run the battle.
 
+## GET /api/warbandle/day?date=...&rules=...
+
+The battle for one date. Days are generated and proven beatable ahead of time (that needs the
+game's own battle code, so it happens off the site) and stored here, so a new day needs no new
+build of the game and no deploy.
+
+- `date`: `^\d{4}-\d{2}-\d{2}$`, and no later than the day after the server's UTC date, so
+  future days cannot be read ahead. Otherwise 400.
+- `rules`: `^-?[0-9]{1,20}$`. The rules this copy of the game plays by. A day proven under other
+  rules is not returned, because its gold would be wrong.
+
+Response 200: `{"day": {"name": "...", "blurb": "...", "gold": 10, "enemies": [{"t": "goblin",
+"x": 5.5, "y": 2.5}], "terrain": [{"k": "wall", "c": 4, "r": 2}]}}`, the stored JSON as it is.
+No row: 404 `{"error": "none"}`, and the game falls back to the days in its own files or to
+generating one. May be cached for a minute.
+
+There is no endpoint that writes days. They are loaded by the site owner's own tooling:
+`tools/days_sql.py` in the game repo prints `INSERT OR REPLACE` statements for the table below,
+and the site runs them against its database (for example `wrangler d1 execute --remote --file`).
+The nightly job on the owner's machine does this for the coming days.
+
 ## GET /api/warbandle/admin/whoami
 
 Tells the game whether to show the developer tabs (the game only asks when the address has
@@ -121,6 +142,14 @@ goes along with the game's own request.
       ON warbandle_scores (board, rules, name COLLATE NOCASE);
     CREATE INDEX warbandle_scores_rank
       ON warbandle_scores (board, rules, attempts, time_ms);
+
+    CREATE TABLE warbandle_days (
+      date TEXT NOT NULL,
+      rules TEXT NOT NULL,
+      day TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (date, rules)
+    );
 
     CREATE TABLE warbandle_rate (
       ip_hash TEXT NOT NULL,

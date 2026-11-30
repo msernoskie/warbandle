@@ -5,3 +5,4 @@ godot/assets/ts/
 .DS_Store
 godot/templates/
 godot/export_slim/
+godot/data/days.sql

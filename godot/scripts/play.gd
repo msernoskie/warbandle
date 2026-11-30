@@ -72,6 +72,11 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 12)
 	Net.board_changed.connect(func(): book.standings = _standings_text())
 	Net.post_done.connect(_on_posted)
+	# Today's battle arriving from the site replaces the stand-in, as long as the player is still
+	# setting up and it really is a different board.
+	Net.day_arrived.connect(func(d: String):
+		if d == date and sandbox == null and challenge == null and phase == "setup" and Store.get_scenario(date) == null and Daily.key_of(Store.server_day(d)) != key:
+			boot())
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Everything around the battlefield is kept compact so the battlefield itself gets the height.
@@ -316,7 +321,11 @@ func boot() -> void:
 	else:
 		# A day the developer scheduled wins, then one generated ahead and proven beatable,
 		# and only then one made up on the spot.
+		# The site's database comes before the days shipped in the game's own files.
+		Net.want_day(date)
 		var c = Store.get_scenario(date)
+		if c == null:
+			c = Store.server_day(date)
 		if c == null:
 			c = Store.bundled_day(date)
 		day = c if c != null else Daily.gen_day(date)

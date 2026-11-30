@@ -2,6 +2,7 @@
 
     python3 tools/mock_api.py godot/export 8767 127.0.0.1      then open http://localhost:8767/?server
     MOCK_ADMIN=1 python3 tools/mock_api.py ...                 to answer yes to the admin check
+    MOCK_DAY=1 python3 tools/mock_api.py ...                   to serve a made-up day from /day
 
 Not the real server: it keeps scores in memory and skips most of the validation. Every board starts
 with one player called Rival, so the name-taken message can be tried.
@@ -23,6 +24,12 @@ class H(http.server.SimpleHTTPRequestHandler):
             r = list(rows.get((q.get("board", [""])[0], q.get("rules", [""])[0]), {}).values())
             r.sort(key=lambda x: (x["attempts"], x["time"], x["name"]))
             return self.send_json(200, {"rows": [{"name": x["name"], "attempts": x["attempts"], "time": x["time"]} for x in r]})
+        if u.path.startswith("/api/"): print("GET", self.path, flush=True)
+        if u.path == "/api/warbandle/day":
+            if os.environ.get("MOCK_DAY") != "1": return self.send_json(404, {"error": "none"})
+            return self.send_json(200, {"day": {"name": "Day from the database", "blurb": "Served by the stand-in server.", "gold": 12,
+                "enemies": [{"t": "brute", "x": 7.5, "y": 2.5}, {"t": "goblin", "x": 8.5, "y": 1.5}, {"t": "goblin", "x": 8.5, "y": 3.5}],
+                "terrain": [{"k": "chasm", "c": 5, "r": 2}, {"k": "chasm", "c": 5, "r": 3}]}})
         if u.path == "/api/warbandle/admin/whoami":
             return self.send_json(200, {"admin": True}) if ADMIN else self.send_json(403, {"admin": False})
         return super().do_GET()

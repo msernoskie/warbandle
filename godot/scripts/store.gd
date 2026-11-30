@@ -220,6 +220,15 @@ func del_scenario(date: String) -> void:
 
 
 ## A day generated ahead of time and proven beatable, if the rules have not changed since it was made.
+## Days the hosting site handed over from its database, already checked: date -> day.
+var server_days := {}
+
+
+## The day the site's database holds for this date under the current rules, or null.
+func server_day(date: String):
+	return server_days.get(date)
+
+
 func bundled_day(date: String):
 	if str(bundled.get("rules", "")) != Daily.rules_key() or not (bundled.get("days") is Dictionary):
 		return null
