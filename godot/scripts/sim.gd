@@ -4,7 +4,7 @@ extends RefCounted
 ## the same army against the same enemies always plays out the same way.
 
 ## Bump when battle rules change, so saved gold and attempts for the old rules are not reused.
-const VERSION := 24
+const VERSION := 25
 const DT := 0.05
 const MAXT := 45.0
 const COLS := 10
@@ -926,6 +926,10 @@ func step() -> void:
 					e -= 3.0
 			elif v.taunt > 0.0 and d < 4.0:
 				e -= v.taunt
+			# A ranged unit would rather shoot an enemy it can hit right now than walk toward a nearer
+			# one that is out of range or behind something that stops shots.
+			if not melee and (d > u.rng or not _clear_line(no_shot, u.x, u.y, v.x, v.y)):
+				e += 100.0
 			if v.id == u.eng:
 				e -= 1.0
 			elif melee:
