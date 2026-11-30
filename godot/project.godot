@@ -11,6 +11,7 @@ config/features=PackedStringArray("4.4")
 [autoload]
 
 Store="*res://scripts/store.gd"
+Net="*res://scripts/net.gd"
 
 [display]
 

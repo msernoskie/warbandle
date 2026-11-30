@@ -84,6 +84,6 @@ differently.
 
 ## Things that are not done
 
-- The leaderboard is local to each device. There is no score server yet.
+- The shared leaderboard only works on a hosted copy with the API in `docs/server-api.md`. Local copies keep scores on the device.
 - Nothing runs `tools/release.sh` on a schedule.
 - Ability icons, the field guide and buttons are drawn in code.

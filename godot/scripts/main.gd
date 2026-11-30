@@ -53,6 +53,16 @@ func _ready() -> void:
 		tabs.current_tab = 0)
 	if Store.is_admin():
 		_add_admin()
+	elif Store.wants_admin_check():
+		# Hosted game with ?admin: the tabs appear only if the server says this visitor is the admin.
+		Net.admin_checked.connect(func(ok: bool):
+			if ok and admin == null:
+				Store.admin_ok = true
+				Store.apply()
+				_add_admin()
+				play.boot()
+				challenges.rebuild())
+		Net.check_admin()
 
 	var t := Timer.new()
 	t.wait_time = 1.0

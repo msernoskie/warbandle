@@ -15,6 +15,7 @@ the root node, so nearly every change is a `.gd` edit.
 | `scripts/sim.gd` (`Sim`) | Battle rules. Unit definitions (`BASE`), stats, abilities, items, effects (`EFFECTS_BASE`, `Sim.ev`), terrain, pathfinding, melee slots, `step()` and `run()`. |
 | `scripts/daily.gd` (`Daily`) | Dates, `gen_day(date, salt)`, army cost, merge and split, gold calibration (`Daily.Calib`). |
 | `scripts/store.gd` (autoload `Store`) | Saved data. Published data in `res://data/published.json`, bundled proven days in `res://data/days.json`, per-device data in `user://warband.json`. `is_admin()`. |
+| `scripts/net.gd` (autoload `Net`) | Shared leaderboard and admin check against the hosting site's API. Inactive on desktop and localhost. |
 | `scripts/play.gd` (`Play`) | The play screen: unit and item cards, Start, the controls, the stats panel, results, debug export. |
 | `scripts/board.gd` | The battlefield: drawing, clicks and drags, battle playback from sim events. |
 | `scripts/unit_view.gd` | One unit on the board: sprite, bars, item badge, hit and death tweens. |
@@ -63,8 +64,13 @@ Flags after `--` (see the end of `main.gd`): `--demo`, `--terrain`, `--merge`, `
   returns `""` and `Sprites.fx_ok(anim)` returns false, and callers fall back to pixel art or
   drawn shapes. Only commit art whose licence allows redistribution, and credit it in
   `godot/assets/CREDITS.md`.
-- **No secrets or credentials in the code.** There is no login. The developer tabs show on
-  desktop always and in a browser with `?admin`; they only change data on that device.
+- **No secrets or credentials in the code.** There is no password anywhere. The developer tabs
+  show on desktop always, on a local browser copy with `?admin`, and on the hosted game only
+  when its server confirms an admin sign-in (`Store.is_admin`). They only change data on that
+  device.
+- **The server trusts nothing the game sends.** `scripts/net.gd` is the only code that talks to
+  it, and `docs/server-api.md` is the contract. Change both together, and test with
+  `tools/mock_api.py` and `?server` on localhost.
 - GDScript is typed where practical and indented with tabs.
 - Work on a branch and open a pull request. Do not push to `main`.
 
@@ -79,7 +85,8 @@ Flags after `--` (see the end of `main.gd`): `--demo`, `--terrain`, `--merge`, `
 
 ## Known gaps
 
-- The leaderboard is local to each device; there is no score server.
+- The shared leaderboard only exists on the hosted game. Local and desktop copies keep scores on
+  the device.
 - Nothing runs the day generation on a schedule.
 - "Suggest gold" in the scenario editor is slow (about 10 seconds).
 - Bomb squad days calibrate to very low gold (3 to 5) because bombers are fragile.
