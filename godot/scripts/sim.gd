@@ -4,7 +4,7 @@ extends RefCounted
 ## the same army against the same enemies always plays out the same way.
 
 ## Bump when battle rules change, so saved gold and attempts for the old rules are not reused.
-const VERSION := 23
+const VERSION := 24
 const DT := 0.05
 const MAXT := 45.0
 const COLS := 10
@@ -1079,6 +1079,15 @@ func step() -> void:
 			if melee and u.eng == best.id:
 				var goal := cell_of(gx, gy)
 				if goal != cell_of(u.x, u.y) and (not _walk_clear(u, gx, gy) or not _line_free(_occ0 if best.team == 0 else _occ1, u.x, u.y, gx, gy)):
+					if _field_dyn(goal, best.team)[cell_of(u.x, u.y)] >= 9999:
+						# The way to that spot has closed, usually because one of the target's side now
+						# stands in the only gap. Let go of it, so next step this unit picks someone it
+						# can get to (often the unit in the gap) instead of standing and taking hits.
+						units[u.eng].claim[u.slot] = -1
+						units[u.eng].free_n += 1
+						u.eng = -1
+						u.slot = -1
+						continue
 					var wd := _waypoint_dyn(u, goal, best.team)
 					gx = wd.x
 					gy = wd.y
