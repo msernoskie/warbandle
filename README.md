@@ -7,13 +7,48 @@ tracks how many attempts you needed and how fast your winning clear was.
 Built with Godot 4 (made on 4.7.2) in GDScript. The whole interface is built in code, so there
 are almost no scene files to merge.
 
-## Run it
+## Quick start
 
-1. Install Godot 4.7 or newer.
-2. Open `godot/project.godot` in the editor and press Play, or run `godot --path godot`.
+You need [Godot 4.7 or newer](https://godotengine.org/download) (on a Mac: `brew install --cask godot`)
+and python3, which Macs and most Linux systems already have.
 
-The desktop project always shows the developer tabs (Scenarios and Units). In a browser build
-they show when the address ends in `?admin`.
+    git clone https://github.com/msernoskie/warbandle.git
+    cd warbandle
+    ./run_debug.sh
+
+`run_debug.sh` seeds the next 7 days of challenges (proving each one beatable, which takes a
+minute), builds the browser version, serves it on your machine and opens it in a browser tab.
+The tab opens with `?admin`, so the developer tabs (Scenarios and Units) are there. Press
+Ctrl+C in the terminal to stop it.
+
+| Command | What it does |
+| --- | --- |
+| `./run_debug.sh` | Seed 7 days, build, serve, open the browser. |
+| `./run_debug.sh 14` | The same with 14 days. |
+| `./run_debug.sh --desktop` | Seed the days and open the game as a desktop window. No browser build needed. |
+| `PORT=8790 ./run_debug.sh` | Use another port if 8780 is taken. |
+
+The browser build needs Godot's web export templates. If the script says the build failed,
+open `godot/project.godot` in the Godot editor once and use Editor > Manage Export Templates >
+Download and Install, then run the script again. `--desktop` works without them.
+
+On Windows, run the script from Git Bash, or open `godot/project.godot` in the Godot editor
+and press Play.
+
+Seeding rewrites `godot/data/days.json`. Leave that file out of your commits unless you
+changed the battle rules.
+
+## Working on it with Claude
+
+The repository has a `CLAUDE.md` that Claude Code reads on its own: the layout, the commands,
+the rules the battle code must keep, and how to check a change. Start Claude Code in the
+repository folder and ask for what you want. For a movement or targeting bug, press the Debug
+button in the game (it copies the board to the clipboard), save that as a file, and give Claude
+the path: `godot/tools/replay.gd` replays it exactly.
+
+## Contributing
+
+Make a branch, push it, and open a pull request against `main`.
 
 ## Art
 
@@ -34,6 +69,7 @@ terms do not allow redistribution: see `godot/assets/CREDITS.md`.
 | `godot/tests/balance.gd` | Calibrates 14 days and checks that fights are deterministic. |
 | `godot/tools/generate.gd` | Generates coming days and proves each one beatable. |
 | `godot/tools/replay.gd` | Replays a board exported with the in-game Debug button and reports what each unit did. |
+| `run_debug.sh` | Seeds the coming days, builds the browser version, serves and opens it. |
 | `tools/release.sh` | Generates the coming days and builds the browser version into `godot/export`. |
 
 ## Checks before you push
@@ -45,11 +81,6 @@ terms do not allow redistribution: see `godot/assets/CREDITS.md`.
 If you change the battle rules in `sim.gd`, raise `Sim.VERSION`. It is part of each challenge's
 key, so saved gold and attempts reset instead of carrying over to a fight that now plays
 differently.
-
-## Browser build
-
-Install the Godot web export templates, then run `tools/release.sh`. Serve `godot/export` with
-any static file server.
 
 ## Things that are not done
 
