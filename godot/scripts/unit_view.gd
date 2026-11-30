@@ -201,16 +201,21 @@ func _draw() -> void:
 		draw_rect(box, Color(0.08, 0.07, 0.11, 0.88 * a))
 		draw_rect(box, Color(0.96, 0.78, 0.3, a) if item_state == 1 else Color(1, 1, 1, 0.45 * a), false, 2.0)
 		draw_texture_rect(Sprites.item_tex(item), Rect2(box.position + Vector2(3, 3), Vector2(z, z)), false, Color(1, 1, 1, a))
-	var top := -s / 2.0 - 9.0
+	var top := -s / 2.0 - 13.0
 	if bars and hp > 0.0:
 		var bw := s * 0.9
 		var x0 := -bw / 2.0
-		draw_rect(Rect2(x0 - 1, top - 1, bw + 2, 8), Color("14121c"))
+		# Health on top, and for units with an ability a mana bar of the same size right under it.
+		var has_mana := mana > 0.0 or float(Sim.defs[kind].get("mana", 0.0)) > 0.0
+		draw_rect(Rect2(x0 - 1, top - 1, bw + 2, 11 if has_mana else 6), Color("14121c"))
 		draw_rect(Rect2(x0, top, bw * clampf(hp_lag, 0.0, 1.0), 4), Color(1, 1, 1, 0.85))
 		draw_rect(Rect2(x0, top, bw * clampf(hp, 0.0, 1.0), 4), col)
 		if shield > 0.0:
 			draw_rect(Rect2(x0, top, bw * clampf(shield, 0.0, 1.0), 4), Color(1.0, 0.95, 0.7, 0.8))
-		draw_rect(Rect2(x0, top + 5, bw * clampf(mana, 0.0, 1.0), 2), Color("8d6be8"))
+		if has_mana:
+			draw_rect(Rect2(x0, top + 5, bw, 4), Color("2b2740"))
+			# The bar brightens for the last stretch, so a cast about to go off stands out.
+			draw_rect(Rect2(x0, top + 5, bw * clampf(mana, 0.0, 1.0), 4), Color("d9c8ff") if mana >= 0.85 else Color("8d6be8"))
 		top -= 3.0
 	if star == 2:
 		for i in 2:
