@@ -23,6 +23,10 @@ var title: Label
 var name_in: LineEdit
 var blurb_in: LineEdit
 var gold_in: SpinBox
+## Gold being worked out for a board, what to do with the board once it is known, and the board itself.
+var _calib: Daily.Calib = null
+var _after: Callable
+var _pending: Dictionary = {}
 var board: Board
 var msg: Label
 var del_btn: Button
@@ -282,29 +286,53 @@ func _on_cell(c: int, r: int) -> void:
 	_draw_board()
 
 
-func _draft():
+## Build the scenario on the board and hand it to done. If the gold box is empty, a fair amount is
+## worked out first, a slice per frame, so the page stays responsive: in a browser the same work done
+## in one go locks the tab for long enough to look frozen.
+func _draft_then(done: Callable) -> void:
 	if cells.is_empty():
 		msg.text = "Place at least one enemy first."
-		return null
+		return
+	if _calib != null:
+		msg.text = "Still working out the gold. One moment."
+		return
 	var en: Array = []
 	for e in cells:
 		en.append({"t": e.t, "x": e.c + 0.5, "y": e.r + 0.5})
-	var g := int(gold_in.value)
-	if g < 3:
-		g = Daily.calibrate_now(en, date, tcells)
-		gold_in.value = g
 	var nm := name_in.text.strip_edges()
-	return {"name": nm if nm != "" else "Custom warband", "blurb": blurb_in.text.strip_edges(), "enemies": en, "gold": g, "terrain": tcells.duplicate(true)}
+	var d := {"name": nm if nm != "" else "Custom warband", "blurb": blurb_in.text.strip_edges(), "enemies": en, "gold": int(gold_in.value), "terrain": tcells.duplicate(true)}
+	if int(d.gold) >= 3:
+		done.call(d)
+		return
+	_pending = d
+	_after = done
+	_calib = Daily.Calib.new(en, date, d.terrain)
+	msg.text = "Working out a fair amount of gold..."
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	if _calib == null:
+		set_process(false)
+		return
+	_calib.advance(12)
+	if not _calib.done:
+		msg.text = "Working out a fair amount of gold: trying %d..." % _calib.mid
+		return
+	_pending["gold"] = _calib.gold
+	_calib = null
+	set_process(false)
+	gold_in.value = int(_pending.gold)
+	msg.text = ""
+	_after.call(_pending)
 
 
 func _save() -> void:
-	var d = _draft()
-	if d == null:
-		return
-	Store.set_scenario(date, d)
-	_render()
-	msg.text = "Scheduled for %s with %d gold." % [Daily.nice(date), d.gold]
-	changed.emit(date)
+	_draft_then(func(d: Dictionary):
+		Store.set_scenario(date, d)
+		_render()
+		msg.text = "Scheduled for %s with %d gold." % [Daily.nice(date), d.gold]
+		changed.emit(date))
 
 
 func _unschedule() -> void:
@@ -316,25 +344,20 @@ func _unschedule() -> void:
 
 ## Keep this board as a curated challenge, apart from the calendar.
 func _curate() -> void:
-	var d = _draft()
-	if d == null:
-		return
-	Store.add_curated(d)
-	msg.text = "Saved \"%s\" to the Challenges tab with %d gold." % [d.name, d.gold]
-	curated.emit()
+	_draft_then(func(d: Dictionary):
+		Store.add_curated(d)
+		msg.text = "Saved \"%s\" to the Challenges tab with %d gold." % [d.name, d.gold]
+		curated.emit())
 
 
 func _test() -> void:
-	var d = _draft()
-	if d != null:
-		test.emit(d)
+	_draft_then(func(d: Dictionary): test.emit(d))
 
 
 func _suggest() -> void:
 	gold_in.value = 0
-	var d = _draft()
-	if d != null:
-		msg.text = "Even 60 gold rarely wins this. Thin out the enemy." if d.gold >= 60 else "%d gold is the smallest purse at which a few randomly built armies win." % d.gold
+	_draft_then(func(d: Dictionary):
+		msg.text = "Even 60 gold rarely wins this. Thin out the enemy." if d.gold >= 60 else "%d gold is the smallest purse at which a few randomly built armies win." % d.gold)
 
 
 func _random() -> void:

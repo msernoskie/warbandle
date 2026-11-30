@@ -99,6 +99,12 @@ func _ready() -> void:
 		admin._set_star(2)
 	if OS.get_cmdline_user_args().has("--scenarios") and editor != null:
 		tabs.current_tab = editor.get_index()
+	# Test hook: load the random board into the editor with no gold set and press Test battle.
+	if OS.get_cmdline_user_args().has("--test-battle") and editor != null:
+		tabs.current_tab = editor.get_index()
+		editor._random()
+		editor.gold_in.value = 0
+		editor._test()
 	# Test hooks: add or remove an example curated challenge so the tab can be captured with content.
 	if OS.get_cmdline_user_args().has("--seed-challenge"):
 		var ex := Daily.gen_day("2026-12-05")
