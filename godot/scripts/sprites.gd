@@ -126,7 +126,9 @@ static func frames(skin: String) -> SpriteFrames:
 	for anim in spec.anims:
 		var a: Array = spec.anims[anim]
 		sf.add_animation(anim)
-		sf.set_animation_loop(anim, a[4])
+		# set_animation_loop is deprecated in Godot 4.7. A slim engine build leaves deprecated calls
+		# out and ignores them without an error, which made every animation loop forever.
+		sf.set_animation_loop_mode(anim, SpriteFrames.LOOP_LINEAR if a[4] else SpriteFrames.LOOP_NONE)
 		sf.set_animation_speed(anim, a[3])
 		for i in int(a[2]):
 			var at := AtlasTexture.new()
@@ -146,7 +148,7 @@ static func fx_frames() -> SpriteFrames:
 		if not fx_ok(anim):
 			continue
 		sf.add_animation(anim)
-		sf.set_animation_loop(anim, a.size() > 5)
+		sf.set_animation_loop_mode(anim, SpriteFrames.LOOP_LINEAR if a.size() > 5 else SpriteFrames.LOOP_NONE)
 		sf.set_animation_speed(anim, a[4])
 		for row in int(a[3]):
 			for i in int(a[2]):

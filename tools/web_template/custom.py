@@ -4,7 +4,9 @@ optimize = "size"
 lto = "full"
 debug_symbols = "no"
 threads = "no"
-deprecated = "no"
+# Deprecated functions stay in. With them removed, a release build silently ignores any call to
+# one (no error), which made every animation loop forever until it was tracked down.
+deprecated = "yes"
 
 disable_3d = "yes"
 disable_physics_2d = "yes"
