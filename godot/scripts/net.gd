@@ -46,6 +46,9 @@ func _call(method: HTTPClient.Method, path: String, body: String, done: Callable
 	var h := HTTPRequest.new()
 	add_child(h)
 	h.timeout = 10.0
+	# In a browser the response is already unpacked by the time it gets here. Left on, Godot tries
+	# to unpack a compressed reply a second time and reports the request as failed.
+	h.accept_gzip = false
 	h.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, bytes: PackedByteArray):
 		h.queue_free()
 		var parsed = JSON.parse_string(bytes.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS else null
