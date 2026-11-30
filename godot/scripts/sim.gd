@@ -4,7 +4,7 @@ extends RefCounted
 ## the same army against the same enemies always plays out the same way.
 
 ## Bump when battle rules change, so saved gold and attempts for the old rules are not reused.
-const VERSION := 26
+const VERSION := 27
 const DT := 0.05
 const MAXT := 45.0
 const COLS := 10
@@ -83,7 +83,7 @@ const EFFECTS_BASE := {
 	"rage": {"name": "War Cry", "kind": "Buff", "from": "Warlord ability", "p": {"pct": 30.0, "secs": 5.0, "heal": 15.0}},
 	"shield": {"name": "Shield Wall", "kind": "Buff", "from": "Tank ability", "p": {"pct": 35.0, "secs": 4.0}},
 	"managain": {"name": "Mana from fighting", "kind": "Rule", "from": "All units", "p": {"melee_hit": 7.0, "melee_taken": 2.0, "ranged_hit": 4.0}},
-	"aim": {"name": "Same-row priority", "kind": "Rule", "from": "Your units", "p": {"row": 1.0}},
+	"aim": {"name": "Targeting", "kind": "Rule", "from": "Your units and ranged units", "p": {"row": 1.0, "unstick": 1.5}},
 	"whirl": {"name": "Whirlwind", "kind": "Ability", "from": "Fighter ability", "p": {"pct": 70.0, "secs": 3.0, "every": 0.5, "radius": 1.4}},
 	"mana": {"name": "Mana potion", "kind": "Item", "from": "Item shop", "p": {"cost": 2.0, "bonus": 10.0, "secs": 6.0}},
 	"health": {"name": "Health potion", "kind": "Item", "from": "Item shop", "p": {"cost": 2.0, "regen": 25.0, "secs": 4.0}},
@@ -100,7 +100,7 @@ const PARAM_LABELS := {
 	"rage": {"pct": "% more attack", "secs": "Seconds", "heal": "Heals % of max health"},
 	"shield": {"pct": "Shield, % of max health", "secs": "Seconds"},
 	"managain": {"melee_hit": "Melee: mana per basic attack", "melee_taken": "Melee: mana each time it is hit", "ranged_hit": "Ranged: mana per basic attack"},
-	"aim": {"row": "An enemy in the same row counts as this many squares closer"},
+	"aim": {"row": "An enemy in the same row counts as this many squares closer", "unstick": "Ranged: seconds boxed in before routing round allies"},
 	"whirl": {"pct": "% of attack per hit", "secs": "Seconds spinning", "every": "Seconds between hits", "radius": "Reach in squares"},
 	"mana": {"cost": "Gold", "bonus": "Extra mana a second", "secs": "Seconds"},
 	"health": {"cost": "Gold", "regen": "Health a second", "secs": "Seconds"},
@@ -253,6 +253,12 @@ class U:
 	var shield_t: int = 0
 	var haste_t: int = 0
 	var rage_t: int = 0
+	## Ranged units: where and when this unit last made a full square of progress, and until which tick
+	## it is routing round its own side.
+	var anchor_x: float = 0.0
+	var anchor_y: float = 0.0
+	var anchor_t: int = 0
+	var detour_t: int = 0
 	## Whirlwind: the tick the spin ends, and the tick of its next hit.
 	var whirl_t: int = 0
 	var whirl_next: int = 0
@@ -1083,9 +1089,32 @@ func step() -> void:
 							if cx * cx + cy * cy <= u.cleave * u.cleave:
 								hurt(v, a * 0.6, u.magic)
 					hurt(best, a, u.magic, u.elem)
+		if not melee:
+			# A ranged unit that wants to move but has not got a full square from where it was for a while
+			# is boxed in, usually by its own side standing in the way. It then routes round them for a few
+			# seconds instead of pushing straight at the enemy.
+			var ax := u.x - u.anchor_x
+			var ay := u.y - u.anchor_y
+			if not walk or ax * ax + ay * ay >= 1.0:
+				u.anchor_x = u.x
+				u.anchor_y = u.y
+				u.anchor_t = tick
+			elif tick - u.anchor_t >= int(ev("aim", "unstick") / DT):
+				u.detour_t = tick + int(4.0 / DT)
+				u.anchor_t = tick
 		if walk and u.fuse_t < 0:
+			var detour := false
+			if not melee and tick < u.detour_t:
+				var dg := cell_of(gx, gy)
+				if dg != cell_of(u.x, u.y) and _field_dyn(dg, u.team)[cell_of(u.x, u.y)] < 9999:
+					var dw := _waypoint_dyn(u, dg, u.team)
+					gx = dw.x
+					gy = dw.y
+					detour = true
 			# Heading for a slot on the far side of the target means walking round it, not into it.
-			if melee and u.eng == best.id:
+			if detour:
+				pass
+			elif melee and u.eng == best.id:
 				var goal := cell_of(gx, gy)
 				if goal != cell_of(u.x, u.y) and (not _walk_clear(u, gx, gy) or not _line_free(_occ0 if best.team == 0 else _occ1, u.x, u.y, gx, gy)):
 					if _field_dyn(goal, best.team)[cell_of(u.x, u.y)] >= 9999:
