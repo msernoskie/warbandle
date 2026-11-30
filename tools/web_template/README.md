@@ -29,5 +29,7 @@ release custom template of the Web export preset, or pass its path in `export_pr
 Left out: 3D, 2D physics and navigation, XR, and every module the game does not use.
 Kept, each for a reason found by testing: Brotli (the built-in font is WOFF2), SVG (theme icons),
 WebP (imported textures), RegEx, FreeType, the simple text server and GDScript.
-Deprecated engine functions are also left out, so game code must not call them
-(for example use `Image.create_empty`, not `Image.create`).
+Deprecated engine functions are kept. An earlier build left them out, and a release build then
+ignores any call to one without an error: `SpriteFrames.set_animation_loop` did nothing, so every
+animation looped forever. Prefer the current functions anyway (`set_animation_loop_mode`,
+`Image.create_empty`).
