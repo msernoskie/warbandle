@@ -30,6 +30,9 @@ var ab_a := 0.0:
 		ab_a = v
 		queue_redraw()
 var _ab_tw: Tween
+var _spin := false
+var _spin_r := 0.0
+var _spin_a := 0.0
 var _flame: Node2D = null
 ## The pale chip behind the health bar. It trails the real value so a hit reads as a chunk falling away.
 var hp_lag := 1.0:
@@ -122,6 +125,29 @@ func set_burning(on: bool) -> void:
 		_flame.visible = on
 
 
+## A spinning unit (Whirlwind) turns on the spot inside a sweeping blade arc. reach is in pixels.
+func set_spinning(on: bool, reach: float) -> void:
+	if on == _spin:
+		return
+	_spin = on
+	_spin_r = reach
+	_spin_a = 0.0
+	set_process(on)
+	if not on:
+		sprite.scale = _base
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if not _spin:
+		set_process(false)
+		return
+	_spin_a += delta * 16.0
+	# Squeezing the width through zero and back reads as the body turning round.
+	sprite.scale = Vector2(_base.x * cos(_spin_a), _base.y)
+	queue_redraw()
+
+
 ## A chilled unit turns frosty blue.
 func set_chilled(on: bool) -> void:
 	var c := Color(0.5, 0.78, 1.0) if on else _base_tint
@@ -148,6 +174,14 @@ func set_moving(m: bool) -> void:
 func _draw() -> void:
 	var s := _size
 	var col := FOE if team == 1 else ALLY
+	if _spin:
+		draw_set_transform(Vector2(0, s * 0.2), 0.0, Vector2(1.0, 0.55))
+		draw_circle(Vector2.ZERO, _spin_r, Color(1, 1, 1, 0.05))
+		for i in 2:
+			var a0 := _spin_a + i * PI
+			draw_arc(Vector2.ZERO, _spin_r * 0.92, a0, a0 + 1.9, 14, Color(1, 1, 1, 0.75), 3.0)
+			draw_arc(Vector2.ZERO, _spin_r * 0.7, a0 + 0.5, a0 + 1.7, 10, Color(1, 1, 1, 0.3), 2.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if item == "fire" or item == "ice":
 		# A unit carrying an augment glows in its element: red for fire, pale blue for ice.
 		var gc := Color(1.0, 0.22, 0.08, 0.11) if item == "fire" else Color(0.45, 0.8, 1.0, 0.12)
@@ -249,6 +283,7 @@ func cast_flash() -> void:
 ## Death: the body squashes flat and fades. The board adds the skull effect on top.
 func die() -> void:
 	hp = 0.0
+	set_spinning(false, 0.0)
 	queue_redraw()
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(body, "scale", Vector2(1.3, 0.12), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

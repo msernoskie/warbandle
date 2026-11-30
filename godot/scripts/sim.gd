@@ -4,7 +4,7 @@ extends RefCounted
 ## the same army against the same enemies always plays out the same way.
 
 ## Bump when battle rules change, so saved gold and attempts for the old rules are not reused.
-const VERSION := 20
+const VERSION := 21
 const DT := 0.05
 const MAXT := 45.0
 const COLS := 10
@@ -34,7 +34,7 @@ const BASE := {
 		"ability": "Shield Wall", "ability_text": "Gains a shield worth 35% of max health for 4 seconds."},
 	"fighter": {"name": "Fighter", "cost": 3.0, "hp": 140.0, "atk": 20.0, "aspd": 1.4, "def": 15.0, "mr": 10.0, "mana": 50.0, "mgen": 10.0, "range": 0.0, "speed": 1.6, "slots": 4.0,
 		"r": 0.32, "about": "Front-line damage dealer.",
-		"ability": "Whirlwind", "ability_text": "Hits every enemy within 1.4 squares for 150% attack."},
+		"ability": "Whirlwind", "ability_text": "Spins for 3 seconds, hitting every enemy within 1.4 squares for 70% attack twice a second. No normal attacks while spinning."},
 	"archer": {"name": "Archer", "cost": 3.0, "hp": 65.0, "atk": 17.0, "aspd": 1.0, "def": 5.0, "mr": 5.0, "mana": 60.0, "mgen": 10.0, "range": 4.2, "speed": 1.2, "slots": 4.0,
 		"r": 0.28, "proj": 9.0, "about": "Long range, one target at a time.",
 		"ability": "Volley", "ability_text": "Fires at the three nearest enemies for 130% attack each."},
@@ -82,6 +82,7 @@ const EFFECTS_BASE := {
 	"haste": {"name": "Frenzy", "kind": "Buff", "from": "Goblin ability", "p": {"pct": 60.0, "secs": 3.0}},
 	"rage": {"name": "War Cry", "kind": "Buff", "from": "Warlord ability", "p": {"pct": 30.0, "secs": 5.0, "heal": 15.0}},
 	"shield": {"name": "Shield Wall", "kind": "Buff", "from": "Tank ability", "p": {"pct": 35.0, "secs": 4.0}},
+	"whirl": {"name": "Whirlwind", "kind": "Ability", "from": "Fighter ability", "p": {"pct": 70.0, "secs": 3.0, "every": 0.5, "radius": 1.4}},
 	"mana": {"name": "Mana potion", "kind": "Item", "from": "Item shop", "p": {"cost": 2.0, "bonus": 10.0, "secs": 6.0}},
 	"health": {"name": "Health potion", "kind": "Item", "from": "Item shop", "p": {"cost": 2.0, "regen": 25.0, "secs": 4.0}},
 	"fire": {"name": "Fire augment", "kind": "Item", "from": "Item shop", "p": {"cost": 3.0}},
@@ -96,6 +97,7 @@ const PARAM_LABELS := {
 	"haste": {"pct": "% faster attacks", "secs": "Seconds"},
 	"rage": {"pct": "% more attack", "secs": "Seconds", "heal": "Heals % of max health"},
 	"shield": {"pct": "Shield, % of max health", "secs": "Seconds"},
+	"whirl": {"pct": "% of attack per hit", "secs": "Seconds spinning", "every": "Seconds between hits", "radius": "Reach in squares"},
 	"mana": {"cost": "Gold", "bonus": "Extra mana a second", "secs": "Seconds"},
 	"health": {"cost": "Gold", "regen": "Health a second", "secs": "Seconds"},
 	"fire": {"cost": "Gold"},
@@ -152,7 +154,7 @@ static func ability_desc(type: String, m: float) -> String:
 		"tank":
 			return "Gains a %d point shield (%s%% of max health) for %s seconds." % [int(round(hp * ev("shield", "pct") / 100.0)), _n(ev("shield", "pct")), _n(ev("shield", "secs"))]
 		"fighter":
-			return "Hits every enemy within 1.4 squares for %d physical damage (150%% of attack)." % int(round(a * 1.5))
+			return "Spins for %s seconds, hitting every enemy within %s squares for %d physical damage (%s%% of attack) every %s seconds. Makes no normal attacks and gains no mana while spinning." % [_n(ev("whirl", "secs")), _n(ev("whirl", "radius")), int(round(a * ev("whirl", "pct") / 100.0)), _n(ev("whirl", "pct")), _n(ev("whirl", "every"))]
 		"archer":
 			return "Fires at the three nearest enemies for %d physical damage each (130%% of attack)." % int(round(a * 1.3))
 		"mage":
@@ -230,6 +232,9 @@ class U:
 	var shield_t: int = 0
 	var haste_t: int = 0
 	var rage_t: int = 0
+	## Whirlwind: the tick the spin ends, and the tick of its next hit.
+	var whirl_t: int = 0
+	var whirl_next: int = 0
 	var item: String = ""
 	var item_used: bool = false
 	var boost_t: int = 0
@@ -647,11 +652,12 @@ func _cast(u: U, best: U, bd: float) -> bool:
 			u.shield = ev("shield", "pct") / 100.0 * u.mhp
 			u.shield_t = tick + int(ev("shield", "secs") / DT)
 		"fighter":
-			if bd > 1.4:
+			# Starts the spin. The hits themselves are dealt in step(), one every few ticks until it ends.
+			if bd > ev("whirl", "radius"):
 				return false
-			ring = 1.4
-			for v: U in _near(u, 1.4):
-				hurt(v, u.atk * 1.5, false, u.elem)
+			ring = ev("whirl", "radius")
+			u.whirl_t = tick + maxi(1, int(ev("whirl", "secs") / DT))
+			u.whirl_next = tick
 		"archer":
 			if bd > u.rng + 0.5:
 				return false
@@ -914,7 +920,7 @@ func step() -> void:
 		if best == null:
 			continue
 		u.face_left = best.x < u.x
-		if u.maxmana > 0.0:
+		if u.maxmana > 0.0 and tick >= u.whirl_t:
 			u.mana = minf(u.maxmana, u.mana + (u.mgen + (ev("mana", "bonus") if tick < u.boost_t else 0.0)) * DT)
 			if u.mana >= u.maxmana and _cast(u, best, bd):
 				u.mana = 0.0
@@ -923,6 +929,18 @@ func step() -> void:
 				var ddx := best.x - u.x
 				var ddy := best.y - u.y
 				bd = sqrt(ddx * ddx + ddy * ddy)
+		# A spinning fighter hits everything around it on a timer and makes no attacks of its own.
+		var spinning := tick < u.whirl_t
+		if spinning and tick >= u.whirl_next:
+			u.whirl_next = tick + maxi(1, int(ev("whirl", "every") / DT))
+			u.act_t = tick
+			var wa := u.atk * ((1.0 + ev("rage", "pct") / 100.0) if tick < u.rage_t else 1.0) * ev("whirl", "pct") / 100.0
+			for v: U in _near(u, ev("whirl", "radius")):
+				hurt(v, wa, false, u.elem)
+			if record:
+				events.append({"e": "spin", "id": u.id, "r": ev("whirl", "radius")})
+			if best.hp <= 0.0:
+				continue
 		var reach := maxf(u.rng, u.r + best.r + 0.2)
 		var can := bd <= reach
 		if can and u.proj > 0.0 and not _clear_line(no_shot, u.x, u.y, best.x, best.y):
@@ -990,7 +1008,7 @@ func step() -> void:
 				u.fuse_t = tick + int(u.fuse / DT)
 				if record:
 					events.append({"e": "fuse", "id": u.id})
-		elif can:
+		elif can and not spinning:
 			if u.cd <= 0.0:
 				var slow := maxf(0.1, 1.0 - ev("chill", "pct") / 100.0) if tick < u.chill_t else 1.0
 				u.cd = 1.0 / (u.aspd * slow * ((1.0 + ev("haste", "pct") / 100.0) if tick < u.haste_t else 1.0))
