@@ -15,6 +15,8 @@ signal board_changed
 signal post_done(ok: bool, message: String)
 ## The server answered whether this visitor is the admin.
 signal admin_checked(ok: bool)
+## The site's database had a battle for this date.
+signal day_arrived(date: String)
 
 var base := ""
 ## Rows per board, keyed "slot:key": [{name, a, t}], best first, as the server sent them.
@@ -90,6 +92,26 @@ func post(slot: String, key: String, name: String, attempts: int, best: float, a
 			post_done.emit(false, "Could not reach the leaderboard. Your clear is saved on this device.")
 		else:
 			post_done.emit(false, "The leaderboard did not accept that (%s)." % str(d.get("error", code))))
+
+
+## Ask the site for the battle it has stored for a date. Days are generated and proven beatable
+## ahead of time and put in the site's database, so a new day needs no new build of the game. The
+## request carries the rules this copy of the game plays by: a day proven under other rules is not
+## offered, and the game falls back to the days in its own files or to making one up.
+var _asked_days := {}
+
+
+func want_day(date: String) -> void:
+	if not active() or _asked_days.has(date):
+		return
+	_asked_days[date] = true
+	_call(HTTPClient.METHOD_GET, "/day?date=%s&rules=%s" % [date.uri_encode(), Daily.rules_key().uri_encode()], "", func(code: int, d: Dictionary):
+		if code != 200 or not (d.get("day") is Dictionary):
+			return
+		var day = Store._clean(d.day)
+		if day != null and int(day.gold) > 0:
+			Store.server_days[date] = day
+			day_arrived.emit(date))
 
 
 ## Ask the server whether this visitor is signed in as the admin.
