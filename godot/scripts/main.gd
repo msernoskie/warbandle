@@ -75,6 +75,17 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--terrain"):
 		play.demo_terrain()
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--play-debug="):
+			# Test hook: load a board exported with the Debug button, with its stat changes, and start it.
+			var dbg = JSON.parse_string(FileAccess.open(arg.substr(13), FileAccess.READ).get_as_text())
+			if dbg is Dictionary:
+				Sim.apply_overrides(dbg.get("units", {}))
+				Sim.apply_effects(dbg.get("effects", {}))
+				dbg.day["blurb"] = str(dbg.day.get("blurb", ""))
+				play.start_test(dbg.day)
+				play.st.army = dbg.army
+				play.refresh()
+				play._on_start()
 		if arg.begins_with("--stat="):
 			# Test hook: show the fighter in the info panel and open the help book at one stat.
 			play.info = {"t": "fighter", "star": 1, "foe": false}
