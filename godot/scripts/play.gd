@@ -70,6 +70,8 @@ var book: Book
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 12)
+	Net.board_changed.connect(func(): book.standings = _standings_text())
+	Net.post_done.connect(_on_posted)
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Everything around the battlefield is kept compact so the battlefield itself gets the height.
@@ -319,6 +321,8 @@ func boot() -> void:
 			c = Store.bundled_day(date)
 		day = c if c != null else Daily.gen_day(date)
 	key = Daily.key_of(day)
+	if sandbox == null:
+		Net.fetch_board(slot, key)
 	var raw: Dictionary = {} if sandbox != null else Store.get_day(slot, key)
 	st = {"attempts": int(raw.get("attempts", 0)), "won": bool(raw.get("won", false)), "win_attempts": int(raw.get("win_attempts", 0)), "best": float(raw.get("best", 0.0)), "army": []}
 	for p in raw.get("army", []):
@@ -351,7 +355,7 @@ func boot() -> void:
 		var d: Dictionary = Sim.defs[t]
 		var b: Button = shop_btns[t]
 		UI.fill_card(b, UI.icon(t, 40), str(d.name), UI.NAME, int(d.cost), str(d.ability), UI.ABILITY)
-		b.tooltip_text = "%s\nHealth %d · Attack %d · Attack speed %.2f\nDefence %d · Magic resist %d\nMana %d · %d per second\n%s\n%s: %s" % [d.name, int(d.hp), int(d.atk), d.aspd, int(d.def), int(d.mr), int(d.mana), int(d.mgen), ("Range %.1f" % d.range) if d.range > 0.0 else "Melee", d.ability, d.ability_text]
+		b.tooltip_text = "%s\nHealth %d · Attack %d · Attack speed %.2f\nDefence %d · Magic resist %d\nMana %d · %s\n%s\n%s: %s" % [d.name, int(d.hp), int(d.atk), d.aspd, int(d.def), int(d.mr), int(d.mana), Sim.mana_note(t), ("Range %.1f" % d.range) if d.range > 0.0 else "Melee", d.ability, d.ability_text]
 
 	for k in item_btns:
 		UI.fill_card(item_btns[k], UI.tex_icon(Sprites.item_tex(k), 34), str(Sim.ITEMS[k].name), UI.FG, Sim.item_cost(k), Sim.item_about(k), UI.MUTED)
@@ -792,7 +796,7 @@ func _finish() -> void:
 			name_in.text = Store.player_name()
 			if name_in.text != "":
 				# A returning player is posted straight away: no box, just the confirmation.
-				Store.post_score(slot, key, name_in.text, st.win_attempts, st.best)
+				Store.post_score(slot, key, name_in.text, st.win_attempts, st.best, st.army)
 				name_row.hide()
 				name_change.show()
 				name_note.text = "Submitted as %s" % name_in.text
@@ -822,6 +826,17 @@ func _name_typed(t: String) -> void:
 		name_in.caret_column = clean.length()
 
 
+## The shared leaderboard answered a post.
+func _on_posted(ok: bool, message: String) -> void:
+	if ok:
+		name_note.text = "Submitted as %s" % Store.player_name()
+	else:
+		# Let the player try again, for example with another name.
+		name_note.text = message
+		name_row.show()
+		name_change.hide()
+
+
 func _post_name() -> void:
 	var n := Store.clean_name(name_in.text)
 	if n == "":
@@ -831,10 +846,10 @@ func _post_name() -> void:
 	if old != "" and old != n:
 		Store.drop_score(slot, key, old)
 	Store.set_player_name(n)
-	Store.post_score(slot, key, n, st.win_attempts, st.best)
+	Store.post_score(slot, key, n, st.win_attempts, st.best, st.army)
 	name_row.hide()
 	name_change.show()
-	name_note.text = "Submitted"
+	name_note.text = "Sending..." if Net.active() else "Submitted"
 	book.standings = _standings_text()
 
 
@@ -849,7 +864,12 @@ func _standings_text() -> String:
 	if st.won and Store.player_name() == "":
 		lines.append("You cleared it on attempt %d, best %.2fs. Enter a name after a win to post it." % [st.win_attempts, st.best])
 	lines.append("")
-	lines.append("For now this board only holds clears made on this device. Sharing it between players needs the score server.")
+	if not Net.active():
+		lines.append("This copy of the game has no score server, so the board only holds clears made on this device.")
+	elif not Net.boards.has(slot + ":" + key):
+		lines.append("Loading the shared leaderboard. Until it arrives this shows clears made on this device.")
+	else:
+		lines.append("Shared with everyone who plays here.")
 	return "\n".join(lines)
 
 

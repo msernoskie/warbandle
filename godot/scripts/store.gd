@@ -17,6 +17,10 @@ var pub := {}
 var bundled := {}
 
 var _asked_admin := false
+## True once the server has confirmed this visitor is signed in as the admin (hosted game only).
+var admin_ok := false
+var _host := ""
+var _force_server := false
 
 
 func _read(path: String) -> Dictionary:
@@ -32,6 +36,9 @@ func _read(path: String) -> Dictionary:
 func _ready() -> void:
 	if OS.has_feature("web"):
 		_asked_admin = str(JavaScriptBridge.eval("window.location.search")).contains("admin")
+		_host = str(JavaScriptBridge.eval("window.location.hostname"))
+		# For testing against a stand-in server on this machine: ?server makes a local copy use its API.
+		_force_server = str(JavaScriptBridge.eval("window.location.search")).contains("server")
 	pub = _read(PUB_PATH)
 	bundled = _read(DAYS_PATH)
 	var had := FileAccess.file_exists(PATH)
@@ -53,10 +60,33 @@ func save() -> void:
 		f.store_string(JSON.stringify(data))
 
 
-## The developer tabs (Scenarios, Units) always show in the desktop project. In the browser they
-## show when the address ends in ?admin. There is no sign-in: what they edit stays in that browser.
+## True when the game is running in a browser on a real site, as opposed to the desktop project or
+## a copy served from this machine for development.
+func hosted() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	if _force_server:
+		return true
+	return not (_host == "localhost" or _host == "127.0.0.1" or _host == "[::1]" or _host.ends_with(".localhost") or _host == "")
+
+
+## Who gets the developer tabs (Scenarios, Units):
+## - the desktop project, always
+## - a browser copy served from this machine, when the address ends in ?admin
+## - the hosted game, only when the address ends in ?admin AND the server confirms the visitor is
+##   signed in as the admin. There is no password in the game: the sign-in belongs to the host.
+## The tabs only ever change data stored in that browser, so nothing here is a way into the server.
 func is_admin() -> bool:
-	return _asked_admin or not OS.has_feature("web")
+	if not OS.has_feature("web"):
+		return true
+	if not _asked_admin:
+		return false
+	return admin_ok if hosted() else true
+
+
+## True when the hosted game should ask the server about the admin sign-in.
+func wants_admin_check() -> bool:
+	return hosted() and _asked_admin and not admin_ok
 
 
 ## The name a player types after a win. Letters and digits only, 16 at most.
@@ -79,12 +109,14 @@ func set_player_name(n: String) -> void:
 
 ## Record a clear on the leaderboard for one board. One entry per name, best result kept.
 ## Today this list lives on the player's own device; a score server would receive the same call.
-func post_score(slot: String, key: String, name: String, attempts: int, best: float) -> void:
+func post_score(slot: String, key: String, name: String, attempts: int, best: float, army: Array = []) -> void:
 	var k := slot + ":" + key
 	if not (data.scores.get(k) is Dictionary):
 		data.scores[k] = {}
 	data.scores[k][clean_name(name)] = {"a": attempts, "t": best}
 	save()
+	# On a hosted game the clear also goes to the shared leaderboard, with the army that won it.
+	Net.post(slot, key, name, attempts, best, army)
 
 
 func drop_score(slot: String, key: String, name: String) -> void:
@@ -95,6 +127,8 @@ func drop_score(slot: String, key: String, name: String) -> void:
 
 ## The leaderboard for one board: fewest attempts first, then fastest clear.
 func scores(slot: String, key: String) -> Array:
+	if Net.active() and Net.boards.has(slot + ":" + key):
+		return Net.boards[slot + ":" + key]
 	var out: Array = []
 	var src = data.scores.get(slot + ":" + key)
 	if src is Dictionary:

@@ -1,0 +1,50 @@
+"""Stand-in for the site API described in docs/server-api.md, for testing the game client locally.
+
+    python3 tools/mock_api.py godot/export 8767 127.0.0.1      then open http://localhost:8767/?server
+    MOCK_ADMIN=1 python3 tools/mock_api.py ...                 to answer yes to the admin check
+
+Not the real server: it keeps scores in memory and skips most of the validation. Every board starts
+with one player called Rival, so the name-taken message can be tried.
+"""
+import http.server, json, os, re, sys, urllib.parse
+ROOT, PORT, HOST = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+ADMIN = os.environ.get("MOCK_ADMIN") == "1"
+rows = {}   # (board, rules) -> {device: row}
+class H(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k): super().__init__(*a, directory=ROOT, **k)
+    def log_message(self, *a): pass
+    def send_json(self, code, obj):
+        b = json.dumps(obj).encode(); self.send_response(code)
+        self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b)))
+        self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
+        if u.path == "/api/warbandle/scores":
+            r = list(rows.get((q.get("board", [""])[0], q.get("rules", [""])[0]), {}).values())
+            r.sort(key=lambda x: (x["attempts"], x["time"], x["name"]))
+            return self.send_json(200, {"rows": [{"name": x["name"], "attempts": x["attempts"], "time": x["time"]} for x in r]})
+        if u.path == "/api/warbandle/admin/whoami":
+            return self.send_json(200, {"admin": True}) if ADMIN else self.send_json(403, {"admin": False})
+        return super().do_GET()
+    def do_POST(self):
+        if self.path != "/api/warbandle/scores": return self.send_json(404, {})
+        d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        print("POST", json.dumps(d)[:300], flush=True)
+        if not re.fullmatch(r"[A-Za-z0-9]{1,16}", str(d.get("name", ""))): return self.send_json(400, {"error": "bad_name"})
+        b = rows.setdefault((d["board"], d["rules"]), {})
+        for dev, x in b.items():
+            if dev != d["device"] and x["name"].lower() == d["name"].lower(): return self.send_json(409, {"error": "name_taken"})
+        old = b.get(d["device"])
+        b[d["device"]] = {"name": d["name"], "attempts": min(d["attempts"], old["attempts"]) if old else d["attempts"], "time": min(d["time"], old["time"]) if old else d["time"]}
+        self.send_json(200, {"ok": True})
+rows[("seed", "seed")] = {}
+s = http.server.ThreadingHTTPServer((HOST, PORT), H)
+# one existing player on every board that gets asked for, so name clashes can be tested
+orig = H.do_GET
+def seeded(self):
+    u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
+    if u.path == "/api/warbandle/scores":
+        rows.setdefault((q.get("board", [""])[0], q.get("rules", [""])[0]), {}).setdefault("other-device", {"name": "Rival", "attempts": 2, "time": 9.5})
+    return orig(self)
+H.do_GET = seeded
+s.serve_forever()
