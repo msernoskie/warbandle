@@ -6,6 +6,9 @@
 One row per day, keyed by date and by the rules the day was proven under. Running it again with the
 same days changes nothing. The site runs the SQL against its D1 database (see docs/server-api.md).
 Only the day itself is written: the proof army stays out, so the answer is not handed to players.
+
+The site's loader accepts only this exact statement shape, one per line. Do not change the output
+format (spacing, column order, line endings) without changing the site's check to match.
 """
 import json, re, sys
 path = sys.argv[1] if len(sys.argv) > 1 else "godot/data/days.json"
