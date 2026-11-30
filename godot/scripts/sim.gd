@@ -173,19 +173,19 @@ static func ability_desc(type: String, m: float) -> String:
 		"tank":
 			return "Gains a %d point shield (%s%% of max health) for %s seconds." % [int(round(hp * ev("shield", "pct") / 100.0)), _n(ev("shield", "pct")), _n(ev("shield", "secs"))]
 		"fighter":
-			return "Spins for %s seconds, hitting every enemy within %s squares for %d physical damage (%s%% of attack) every %s seconds. Makes no normal attacks and gains no mana while spinning." % [_n(ev("whirl", "secs")), _n(ev("whirl", "radius")), int(round(a * ev("whirl", "pct") / 100.0)), _n(ev("whirl", "pct")), _n(ev("whirl", "every"))]
+			return "Spins %s seconds, hitting enemies within %s squares for %d physical damage (%s%% AD) every %ss." % [_n(ev("whirl", "secs")), _n(ev("whirl", "radius")), int(round(a * ev("whirl", "pct") / 100.0)), _n(ev("whirl", "pct")), _n(ev("whirl", "every"))]
 		"archer":
-			return "Fires at the three nearest enemies for %d physical damage each (130%% of attack)." % int(round(a * 1.3))
+			return "Fires at the three nearest enemies for %d physical damage each (130%% AD)." % int(round(a * 1.3))
 		"mage":
-			return "%d arcane damage (300%% of attack) to everything within 1.5 squares of the target." % int(round(a * 3.0))
+			return "%d arcane damage (300%% AD) to everything within 1.5 squares of the target." % int(round(a * 3.0))
 		"goblin":
 			return "Attacks %s%% faster for %s seconds." % [_n(ev("haste", "pct")), _n(ev("haste", "secs"))]
 		"slinger":
 			return "%s seconds after reaching a target it explodes for %d physical damage to your units within %s squares, and %s%% of that to its own side. Once lit it stands still. Killed first, it does nothing. Set on fire, it goes off after %s seconds of burning." % [_n(float(d.get("fuse", 1.5))), int(round(a)), _n(float(d.get("blast", 1.5))), _n(ev("bomb", "friendly")), _n(ev("burn", "detonate"))]
 		"wolf":
-			return "Leaps onto the weakest enemy within 5 squares for %d physical damage (200%% of attack)." % int(round(a * 2.0))
+			return "Leaps onto the weakest enemy within 5 squares for %d physical damage (200%% AD)." % int(round(a * 2.0))
 		"brute":
-			return "%d physical damage (120%% of attack) to every enemy within 1.4 squares and a %s second stun." % [int(round(a * 1.2)), _n(ev("stun", "secs"))]
+			return "%d physical damage (120%% AD) to every enemy within 1.4 squares and a %s second stun." % [int(round(a * 1.2)), _n(ev("stun", "secs"))]
 		"warlord":
 			return "Heals %d health (%s%% of max) and gives all allies +%s%% attack for %s seconds." % [int(round(hp * ev("rage", "heal") / 100.0)), _n(ev("rage", "heal")), _n(ev("rage", "pct")), _n(ev("rage", "secs"))]
 	return str(d.ability_text)

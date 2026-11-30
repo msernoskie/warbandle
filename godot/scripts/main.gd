@@ -65,6 +65,11 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--terrain"):
 		play.demo_terrain()
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--stat="):
+			# Test hook: show the fighter in the info panel and open the help book at one stat.
+			play.info = {"t": "fighter", "star": 1, "foe": false}
+			play.refresh()
+			play.book.open_stat(arg.substr(7))
 		if arg.begins_with("--book="):
 			play.book.page = arg.substr(7)
 			play.book._render()
