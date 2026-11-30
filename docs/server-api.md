@@ -63,6 +63,19 @@ Behaviour:
 - Rate limit per IP hash: 30 posts per UTC day. Over that: 429 `{"error": "rate_limited"}`.
 - Success: 200 `{"ok": true}`. Validation failure: 400 `{"error": "<which field>"}`.
 
+Details the server settles:
+
+- `board` and `rules` must be JSON strings, not numbers.
+- Unknown keys are rejected: 400 `{"error": "body"}` at the top level, `{"error": "army"}` inside
+  a unit. Invalid JSON is also `{"error": "body"}`.
+- The stored army is replaced only when the new time is better, so it always matches the best time.
+- The rate limit counts every validated post, including ones that end in 409.
+- Wrong or missing `Origin`: 403 `{"error": "origin"}`. Body too large: 413 `{"error": "too_large"}`.
+- If the secret used to salt IP hashes (`WARBANDLE_IP_SALT`) is missing: 503
+  `{"error": "unavailable"}`, so an unsalted hash is never stored.
+- Replies may be compressed. The game turns off its own unpacking in the browser
+  (`accept_gzip = false`), because the browser has already done it.
+
 What this does not stop: someone who edits the game can post a clear they did not earn. The
 stored army makes that checkable after the fact, and the limits keep it from being a way to
 flood or deface the board. Stopping it outright would need the server to run the battle.
@@ -83,6 +96,12 @@ gate, not a way into anything. It must still be honest:
 
 The site owner creates the Cloudflare Access application for the path
 `/api/warbandle/admin/*` and limits it to their own email. That step is theirs to do.
+
+Once Access is on, a visitor who is not signed in never reaches this endpoint: Access answers
+first with a redirect to its sign-in page on another origin, so the game's request simply fails.
+The game treats anything other than a 200 with `{"admin": true}` as not admin. To sign in, the
+owner opens `/api/warbandle/admin/whoami` directly in a tab once; after that the Access cookie
+goes along with the game's own request.
 
 ## Tables (D1)
 
