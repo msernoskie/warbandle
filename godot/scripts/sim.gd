@@ -4,7 +4,7 @@ extends RefCounted
 ## the same army against the same enemies always plays out the same way.
 
 ## Bump when battle rules change, so saved gold and attempts for the old rules are not reused.
-const VERSION := 22
+const VERSION := 23
 const DT := 0.05
 const MAXT := 45.0
 const COLS := 10
@@ -460,6 +460,11 @@ func _field_dyn(target: int, team: int) -> PackedInt32Array:
 func _slot_reach(u: U, v: U, k: int) -> bool:
 	var off := v.r + u.r + 0.04
 	var sc := cell_of(v.x + DX8[k] * off, v.y + DY8[k] * off)
+	# A big attacker stands further out than a small one, so its spot can land inside rocks or water
+	# even though the slot is open for smaller units. That spot cannot be stood on: without this
+	# check the unit walked up to the far side of the rock and dithered there.
+	if has_terrain and no_walk[sc] == 1:
+		return false
 	var here := cell_of(u.x, u.y)
 	if sc == here:
 		return true
