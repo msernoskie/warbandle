@@ -23,13 +23,13 @@ const CHAPTERS := [
 ]
 const STATS := [
 	["Health", "Damage a unit can take before it falls."],
-	["Attack", "Damage of one basic attack, before the target's defence or magic resist. Abilities are a multiple of it."],
+	["Attack (AD)", "Attack damage: the damage of one basic attack, before the target's defence or magic resist. Abilities are a multiple of it, written like 70% AD."],
 	["Attack speed", "Basic attacks per second."],
 	["Defence", "Reduces physical damage. 100 defence halves it: damage is multiplied by 100 / (100 + defence)."],
 	["Magic resist", "The same as defence, against magic damage such as the mage's bolts and Meteor."],
 	["Mana", "How much mana the unit needs to cast its ability."],
 	["Mana per second", "Mana gained each second while the unit has an enemy to fight. Ranged units have it; melee units have none."],
-	["Mana from fighting", "Melee units earn a flat amount of mana for each basic attack they make and each hit they take. Ranged units earn a little for each basic attack on top of their mana per second."],
+	["Mana from fighting", "Melee units earn a flat amount of mana for each basic attack they make and each hit they take. Ranged units earn a little for each basic attack on top of their mana per second. Abilities never generate mana for the unit using them, and a spinning fighter gains none until the spin ends."],
 	["Range", "How far a unit can attack, in squares. Melee units must stand next to their target."],
 	["Move speed", "Squares walked per second."],
 	["Melee slots", "Melee attackers stand in slots around their target: its four sides and four corners, so eight small attackers can surround one unit. Big attackers need more room, so fewer of them fit. One attacker per slot. A slot is closed when one of the target's own side stands there, or rocks, water or the edge of the field. So tanks stacked in a wall show only their fronts, tanks in a V show more, and tanks standing apart can be surrounded. Attackers with no slot go looking for someone else."],
@@ -48,6 +48,10 @@ var holder: Control
 var sheet: PanelContainer
 var title: Label
 var body: VBoxContainer
+## Which Stats entry explains each stat, and the entries on the page now, by heading.
+const STAT_ENTRY := {"hp": "Health", "atk": "Attack (AD)", "aspd": "Attack speed", "def": "Defence", "mr": "Magic resist",
+	"mana": "Mana", "mgen": "Mana per second", "range": "Range", "speed": "Move speed", "cost": "Cost"}
+var _marks := {}
 var scroll: ScrollContainer
 var back: Button
 var folio: Label
@@ -310,8 +314,35 @@ func _stat_line(d: Dictionary) -> String:
 		("Range %s" % str(snappedf(float(d.range), 0.1))) if float(d.range) > 0.0 else "Melee", int(d.mana), Sim.mana_note(_type_of(d))]
 
 
+## Open the book at the Stats chapter and point out one stat. key is the stat's short name ("atk", "hp"...).
+## Returns false when the book has no entry for it.
+func open_stat(key: String) -> bool:
+	if not STAT_ENTRY.has(key):
+		return false
+	set_collapsed(false)
+	if _tw != null:
+		_tw.kill()
+		sheet.scale.x = 1.0
+		sheet.modulate = Color.WHITE
+	page = "stats"
+	_render()
+	var e: Control = _marks.get(STAT_ENTRY[key])
+	if e == null:
+		return false
+	# Wait for the page to lay itself out before scrolling to the entry, then flash it.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(e):
+		return true
+	scroll.ensure_control_visible(e)
+	e.modulate = Color(0.75, 0.35, 0.1)
+	create_tween().tween_property(e, "modulate", Color.WHITE, 1.4)
+	return true
+
+
 func _render() -> void:
 	UI.clear(body)
+	_marks = {}
 	scroll.scroll_vertical = 0
 	back.visible = page != "index"
 	var idx := 0
@@ -365,13 +396,14 @@ func _render() -> void:
 				var d: Dictionary = Sim.defs[t]
 				_entry(UI.icon(t, 36), "%s · %d gold" % [d.name, int(d.cost)], "%s\n%s\nCasts %s." % [d.about, _stat_line(d), d.ability])
 		"abilities":
-			body.add_child(_text("A unit's mana fills while it fights: melee units from attacking and being hit, ranged units over time and from attacking. At full mana it casts, and the icon appears above its head.", 13, FADED, true))
+			body.add_child(_text("A unit's mana fills while it fights: melee units from attacking and being hit, ranged units over time and from attacking. At full mana it casts, and the icon appears above its head. Abilities themselves generate no mana: only basic attacks and, for melee units, hits taken.", 13, FADED, true))
 			for t in Sim.PLAYER_TYPES + Sim.FOE_TYPES:
 				var d: Dictionary = Sim.defs[t]
 				_entry(_ability_pic(t), "%s (%s)" % [d.ability, d.name], "%s Needs %d mana (%s)." % [Sim.ability_desc(t, 1.0), int(d.mana), Sim.mana_note(t)])
 		"stats":
 			for row in STATS:
 				_entry(null, row[0], row[1])
+				_marks[row[0]] = body.get_child(body.get_child_count() - 1)
 		"enemies":
 			for t in Sim.FOE_TYPES:
 				var d: Dictionary = Sim.defs[t]

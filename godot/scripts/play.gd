@@ -35,7 +35,7 @@ var info_tab1: Button
 var info_tab2: Button
 var info_stats: HBoxContainer
 var info_ab_icon: TextureRect
-var info_ab_lbl: Label
+var info_ab_lbl: RichTextLabel
 
 var board: Board
 var eyebrow: Label
@@ -214,7 +214,7 @@ func _ready() -> void:
 	info_icon = UI.icon("tank", 40)
 	ih.add_child(info_icon)
 	info_name = UI.label("", 16, UI.GOLD)
-	info_name.custom_minimum_size = Vector2(150, 0)
+	info_name.custom_minimum_size = Vector2(130, 0)
 	ih.add_child(info_name)
 	info_ab_icon = TextureRect.new()
 	info_ab_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -222,18 +222,24 @@ func _ready() -> void:
 	info_ab_icon.custom_minimum_size = Vector2(36, 36)
 	info_ab_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ih.add_child(info_ab_icon)
-	info_ab_lbl = UI.label("", 13, UI.ABILITY, true)
-	info_ab_lbl.custom_minimum_size = Vector2(0, 40)
-	info_ab_lbl.max_lines_visible = 2
-	info_ab_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	info_ab_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	info_ab_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Rich text, so the numbers can be white and "AD" can be a link into the help book.
+	info_ab_lbl = RichTextLabel.new()
+	info_ab_lbl.bbcode_enabled = true
+	info_ab_lbl.scroll_active = false
+	info_ab_lbl.clip_contents = true
+	info_ab_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Room for three lines, so the longest description fits even with the help book open.
+	info_ab_lbl.custom_minimum_size = Vector2(0, 50)
+	info_ab_lbl.add_theme_font_size_override("normal_font_size", 12)
+	info_ab_lbl.add_theme_color_override("default_color", UI.ABILITY)
+	info_ab_lbl.meta_underlined = true
+	info_ab_lbl.meta_clicked.connect(func(meta): book.open_stat(str(meta)))
 	ih.add_child(info_ab_lbl)
 	info_tab1 = UI.button("1-STAR", _info_star.bind(1))
 	info_tab2 = UI.button("2-STAR", _info_star.bind(2))
 	for tb in [info_tab1, info_tab2]:
 		tb.toggle_mode = true
-		tb.custom_minimum_size = Vector2(90, 0)
+		tb.custom_minimum_size = Vector2(80, 0)
 		tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ih.add_child(tb)
 	info_stats = HBoxContainer.new()
@@ -474,9 +480,9 @@ func _render_info() -> void:
 	var rows: Array = []
 	for pair in [["Health", "hp"], ["Attack", "atk"], ["Atk speed", "aspd"], ["Defence", "def"], ["Magic res", "mr"], ["Mana", "mana"], ["Mana / sec", "mgen"], ["Range", "range"], ["Move", "speed"]]:
 		var val2 := Sim.star_stat(t, pair[1], star)
-		rows.append([pair[0], val2, not is_equal_approx(val2, Sim.star_stat(t, pair[1], 1))])
+		rows.append([pair[0], val2, not is_equal_approx(val2, Sim.star_stat(t, pair[1], 1)), pair[1]])
 	if not info.foe:
-		rows.append(["Cost", float(d.cost) * m, true])
+		rows.append(["Cost", float(d.cost) * m, true, "cost"])
 	for row in rows:
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -485,11 +491,26 @@ func _render_info() -> void:
 		var val: float = row[1]
 		var txt := "Melee" if row[0] == "Range" and val <= 0.0 else _num(val)
 		# Cost is always gold; the stats a 2-star triples are picked out in blue.
-		v.add_child(UI.label(txt, 16, UI.GOLD if row[0] == "Cost" else (UI.ALLY if star == 2 and row[2] else UI.FG)))
+		var num := UI.label(txt, 16, UI.GOLD if row[0] == "Cost" else (UI.ALLY if star == 2 and row[2] else UI.FG))
+		# Clicking a number opens the help book at that stat.
+		var key: String = row[3]
+		num.mouse_filter = Control.MOUSE_FILTER_STOP
+		num.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		num.tooltip_text = "What is %s?" % str(row[0]).to_lower()
+		num.gui_input.connect(func(e: InputEvent):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				book.open_stat(key))
+		v.add_child(num)
 		info_stats.add_child(v)
 	info_ab_icon.texture = Sprites.ability_tex(t)
-	info_ab_lbl.text = "%s: %s" % [d.ability, Sim.ability_desc(t, m)]
-	info_ab_lbl.tooltip_text = info_ab_lbl.text
+	var plain := "%s: %s" % [d.ability, Sim.ability_desc(t, m)]
+	info_ab_lbl.tooltip_text = plain
+	# Numbers in white like the stats below; AD links to its entry in the help book.
+	var white := UI.FG.to_html(false)
+	var rx := RegEx.new()
+	rx.compile("\\d+(\\.\\d+)?%?")
+	var rich := rx.sub(plain, "[color=#%s]$0[/color]" % white, true)
+	info_ab_lbl.text = rich.replace(" AD)", " [url=atk][color=#%s]AD[/color][/url])" % white)
 
 
 func _ones(t: String) -> int:
