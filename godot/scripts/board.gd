@@ -273,8 +273,14 @@ func _spawn_fx(anim: String, at: Vector2, px: float, tint: Color = Color.WHITE) 
 	a.position = at
 	a.z_index = 80
 	_layer.add_child(a)
-	a.animation_finished.connect(a.queue_free)
 	a.play(anim)
+	# Removed on a timer set to the animation's own length. Waiting for the "finished" signal was not
+	# enough: in the browser build the effect kept replaying, so skulls and dust piled up on the field.
+	var spec: Array = Sprites.FX[anim]
+	var life := float(int(spec[2]) * int(spec[3])) / float(spec[4])
+	var tw := a.create_tween()
+	tw.tween_interval(life)
+	tw.tween_callback(a.queue_free)
 
 
 func _pop(text: String, at: Vector2, col: Color, font_size: int) -> void:
