@@ -4,7 +4,7 @@ extends Control
 
 ## The grid does not fill the whole board: a strip is left above it for health bars and stars on the
 ## top row, and a deeper one below it for the item carried by a unit on the bottom row.
-const PAD_T := 0.3
+const PAD_T := 0.5
 const PAD_B := 0.85
 const ASPECT := float(Sim.COLS) / (Sim.ROWS + PAD_T + PAD_B)
 
@@ -88,7 +88,8 @@ func _sync_gold() -> void:
 	_gold.text = gold_text
 	_gold.reset_size()
 	# The badge sits in the strip under the grid, on the enemy side, where it covers no square and no item.
-	_gold.position = Vector2(size.x - _gold.size.x - 8.0, (PAD_T + Sim.ROWS) * cell + (PAD_B * cell - _gold.size.y) / 2.0)
+	# Bottom left, low in the strip so an item hanging under a bottom-row unit stays clear of it.
+	_gold.position = Vector2(8.0, (PAD_T + Sim.ROWS + PAD_B) * cell - _gold.size.y - 4.0)
 	if sim == null and not editor and gold_text != "":
 		if _gold_tw != null:
 			_gold_tw.kill()
@@ -134,11 +135,12 @@ func show_setup(army: Array, enemies: Array, picked: Vector2i, terrain: Array = 
 func _rebuild() -> void:
 	_clear()
 	for p in _army:
-		var pv := _mk(str(p.t), 0, int(p.get("s", 1)), float(p.c) + 0.5, float(p.r) + 0.5, false)
+		var pv := _mk(str(p.t), 0, int(p.get("s", 1)), float(p.c) + 0.5, float(p.r) + 0.5, true)
+		pv.show_num = true
 		pv.item = str(p.get("i", ""))
 		_setup_views[Vector2i(int(p.c), int(p.r))] = pv
 	for e in _enemies:
-		_mk(str(e.t), 1, 1, float(e.x), float(e.y), false)
+		_mk(str(e.t), 1, 1, float(e.x), float(e.y), true).show_num = true
 	queue_redraw()
 
 

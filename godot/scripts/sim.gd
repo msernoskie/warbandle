@@ -4,7 +4,7 @@ extends RefCounted
 ## the same army against the same enemies always plays out the same way.
 
 ## Bump when battle rules change, so saved gold and attempts for the old rules are not reused.
-const VERSION := 21
+const VERSION := 22
 const DT := 0.05
 const MAXT := 45.0
 const COLS := 10
@@ -29,31 +29,31 @@ const STATS := [
 ]
 
 const BASE := {
-	"tank": {"name": "Tank", "cost": 4.0, "hp": 300.0, "atk": 9.0, "aspd": 1.0, "def": 40.0, "mr": 20.0, "mana": 60.0, "mgen": 10.0, "range": 0.0, "speed": 1.2, "slots": 4.0,
+	"tank": {"name": "Tank", "cost": 4.0, "hp": 300.0, "atk": 9.0, "aspd": 1.0, "def": 40.0, "mr": 20.0, "mana": 80.0, "mgen": 0.0, "range": 0.0, "speed": 1.2, "slots": 8.0,
 		"r": 0.36, "taunt": 1.5, "hold": true, "about": "Soaks damage. Nearby enemies attack it first. Tanks standing together hold their line; a lone tank advances.",
 		"ability": "Shield Wall", "ability_text": "Gains a shield worth 35% of max health for 4 seconds."},
-	"fighter": {"name": "Fighter", "cost": 3.0, "hp": 140.0, "atk": 20.0, "aspd": 1.4, "def": 15.0, "mr": 10.0, "mana": 50.0, "mgen": 10.0, "range": 0.0, "speed": 1.6, "slots": 4.0,
+	"fighter": {"name": "Fighter", "cost": 3.0, "hp": 140.0, "atk": 20.0, "aspd": 1.4, "def": 15.0, "mr": 10.0, "mana": 50.0, "mgen": 0.0, "range": 0.0, "speed": 1.6, "slots": 8.0,
 		"r": 0.32, "about": "Front-line damage dealer.",
 		"ability": "Whirlwind", "ability_text": "Spins for 3 seconds, hitting every enemy within 1.4 squares for 70% attack twice a second. No normal attacks while spinning."},
-	"archer": {"name": "Archer", "cost": 3.0, "hp": 65.0, "atk": 17.0, "aspd": 1.0, "def": 5.0, "mr": 5.0, "mana": 60.0, "mgen": 10.0, "range": 4.2, "speed": 1.2, "slots": 4.0,
+	"archer": {"name": "Archer", "cost": 3.0, "hp": 65.0, "atk": 17.0, "aspd": 1.0, "def": 5.0, "mr": 5.0, "mana": 60.0, "mgen": 10.0, "range": 4.2, "speed": 1.2, "slots": 8.0,
 		"r": 0.28, "proj": 9.0, "about": "Long range, one target at a time.",
 		"ability": "Volley", "ability_text": "Fires at the three nearest enemies for 130% attack each."},
-	"mage": {"name": "Mage", "cost": 5.0, "hp": 55.0, "atk": 14.0, "aspd": 0.7, "def": 0.0, "mr": 25.0, "mana": 70.0, "mgen": 14.0, "range": 3.6, "speed": 1.1, "slots": 4.0,
+	"mage": {"name": "Mage", "cost": 5.0, "hp": 55.0, "atk": 14.0, "aspd": 0.7, "def": 0.0, "mr": 25.0, "mana": 70.0, "mgen": 14.0, "range": 3.6, "speed": 1.1, "slots": 8.0,
 		"r": 0.28, "proj": 7.0, "magic": true, "element": "arcane", "about": "Arcane bolts that ignore defence.",
 		"ability": "Meteor", "ability_text": "300% attack as magic damage to everything within 1.5 squares of the target."},
-	"goblin": {"name": "Goblin", "cost": 0.0, "hp": 90.0, "atk": 10.0, "aspd": 1.1, "def": 0.0, "mr": 0.0, "mana": 40.0, "mgen": 8.0, "range": 0.0, "speed": 1.7, "slots": 4.0,
+	"goblin": {"name": "Goblin", "cost": 0.0, "hp": 90.0, "atk": 10.0, "aspd": 1.1, "def": 0.0, "mr": 0.0, "mana": 40.0, "mgen": 0.0, "range": 0.0, "speed": 1.7, "slots": 8.0,
 		"r": 0.26, "about": "Weak and quick. Dangerous in numbers.",
 		"ability": "Frenzy", "ability_text": "Attacks 60% faster for 3 seconds."},
-	"slinger": {"name": "Bomber", "cost": 0.0, "hp": 40.0, "atk": 70.0, "aspd": 1.0, "def": 0.0, "mr": 0.0, "mana": 0.0, "mgen": 0.0, "range": 0.0, "speed": 1.6, "slots": 4.0,
+	"slinger": {"name": "Bomber", "cost": 0.0, "hp": 40.0, "atk": 70.0, "aspd": 1.0, "def": 0.0, "mr": 0.0, "mana": 0.0, "mgen": 0.0, "range": 0.0, "speed": 1.6, "slots": 8.0,
 		"r": 0.26, "bomber": true, "fuse": 1.5, "blast": 1.5, "about": "Runs at your units, stops and lights a fuse. Kill it before it blows.",
 		"ability": "Short Fuse", "ability_text": "1.5 seconds after reaching a target it explodes, dealing its attack to your units within 1.5 squares and a share of it to its own side. Killed first, it does nothing."},
-	"wolf": {"name": "Cutthroat", "cost": 0.0, "hp": 130.0, "atk": 16.0, "aspd": 1.4, "def": 5.0, "mr": 0.0, "mana": 50.0, "mgen": 10.0, "range": 0.0, "speed": 2.6, "slots": 4.0,
+	"wolf": {"name": "Cutthroat", "cost": 0.0, "hp": 130.0, "atk": 16.0, "aspd": 1.4, "def": 5.0, "mr": 0.0, "mana": 50.0, "mgen": 0.0, "range": 0.0, "speed": 2.6, "slots": 8.0,
 		"r": 0.30, "hunter": true, "about": "Fast. Slips past the front line to stab archers and mages.",
 		"ability": "Ambush", "ability_text": "Leaps onto the weakest enemy within 5 squares for 200% attack."},
-	"brute": {"name": "Brute", "cost": 0.0, "hp": 750.0, "atk": 36.0, "aspd": 0.6, "def": 30.0, "mr": 10.0, "mana": 80.0, "mgen": 10.0, "range": 0.0, "speed": 0.95, "slots": 5.0,
+	"brute": {"name": "Brute", "cost": 0.0, "hp": 750.0, "atk": 36.0, "aspd": 0.6, "def": 30.0, "mr": 10.0, "mana": 80.0, "mgen": 0.0, "range": 0.0, "speed": 0.95, "slots": 8.0,
 		"r": 0.42, "about": "Slow, tough, hits very hard.",
 		"ability": "Ground Slam", "ability_text": "120% attack to every enemy within 1.4 squares and a 0.8 second stun."},
-	"warlord": {"name": "Warlord", "cost": 0.0, "hp": 2600.0, "atk": 60.0, "aspd": 0.65, "def": 40.0, "mr": 30.0, "mana": 100.0, "mgen": 10.0, "range": 0.0, "speed": 0.85, "slots": 6.0,
+	"warlord": {"name": "Warlord", "cost": 0.0, "hp": 2600.0, "atk": 60.0, "aspd": 0.65, "def": 40.0, "mr": 30.0, "mana": 100.0, "mgen": 0.0, "range": 0.0, "speed": 0.85, "slots": 8.0,
 		"r": 0.60, "cleave": 1.1, "about": "Huge. Each swing also hits everyone beside its target.",
 		"ability": "War Cry", "ability_text": "Heals 15% of max health and gives all allies +30% attack for 5 seconds."},
 }
@@ -82,6 +82,7 @@ const EFFECTS_BASE := {
 	"haste": {"name": "Frenzy", "kind": "Buff", "from": "Goblin ability", "p": {"pct": 60.0, "secs": 3.0}},
 	"rage": {"name": "War Cry", "kind": "Buff", "from": "Warlord ability", "p": {"pct": 30.0, "secs": 5.0, "heal": 15.0}},
 	"shield": {"name": "Shield Wall", "kind": "Buff", "from": "Tank ability", "p": {"pct": 35.0, "secs": 4.0}},
+	"managain": {"name": "Mana from fighting", "kind": "Rule", "from": "All units", "p": {"melee_hit": 7.0, "melee_taken": 2.0, "ranged_hit": 4.0}},
 	"whirl": {"name": "Whirlwind", "kind": "Ability", "from": "Fighter ability", "p": {"pct": 70.0, "secs": 3.0, "every": 0.5, "radius": 1.4}},
 	"mana": {"name": "Mana potion", "kind": "Item", "from": "Item shop", "p": {"cost": 2.0, "bonus": 10.0, "secs": 6.0}},
 	"health": {"name": "Health potion", "kind": "Item", "from": "Item shop", "p": {"cost": 2.0, "regen": 25.0, "secs": 4.0}},
@@ -97,6 +98,7 @@ const PARAM_LABELS := {
 	"haste": {"pct": "% faster attacks", "secs": "Seconds"},
 	"rage": {"pct": "% more attack", "secs": "Seconds", "heal": "Heals % of max health"},
 	"shield": {"pct": "Shield, % of max health", "secs": "Seconds"},
+	"managain": {"melee_hit": "Melee: mana per basic attack", "melee_taken": "Melee: mana each time it is hit", "ranged_hit": "Ranged: mana per basic attack"},
 	"whirl": {"pct": "% of attack per hit", "secs": "Seconds spinning", "every": "Seconds between hits", "radius": "Reach in squares"},
 	"mana": {"cost": "Gold", "bonus": "Extra mana a second", "secs": "Seconds"},
 	"health": {"cost": "Gold", "regen": "Health a second", "secs": "Seconds"},
@@ -105,6 +107,23 @@ const PARAM_LABELS := {
 }
 
 static var effects: Dictionary = EFFECTS_BASE.duplicate(true)
+
+
+## How a unit type fills its mana, in words. Melee units earn it by fighting: a flat amount for each
+## basic attack and each hit taken. Ranged units gain it over time, plus a little for each basic attack.
+static func mana_note(type: String) -> String:
+	var d: Dictionary = defs[type]
+	if float(d.get("mana", 0.0)) <= 0.0:
+		return "no mana"
+	var parts: Array = []
+	if float(d.mgen) > 0.0:
+		parts.append("%s a second" % _n(float(d.mgen)))
+	if float(d.range) > 0.0:
+		parts.append("+%s per attack" % _n(ev("managain", "ranged_hit")))
+	else:
+		parts.append("+%s per attack" % _n(ev("managain", "melee_hit")))
+		parts.append("+%s when hit" % _n(ev("managain", "melee_taken")))
+	return ", ".join(parts)
 
 
 ## One number of one effect, for example ev("burn", "secs").
@@ -593,6 +612,9 @@ func hurt(v: U, amt: float, magic: bool, elem: int = 0) -> void:
 		dmg -= ab
 	v.hp -= dmg
 	v.act_t = tick
+	# Melee units earn mana from every hit they take (not while spinning).
+	if v.rng <= 0.0 and v.maxmana > 0.0 and v.hp > 0.0 and tick >= v.whirl_t:
+		v.mana = minf(v.maxmana, v.mana + ev("managain", "melee_taken"))
 	if record:
 		events.append({"e": "hit", "id": v.id, "amt": dmg, "magic": magic})
 	if v.hp <= 0.0:
@@ -823,7 +845,7 @@ func step() -> void:
 				_occ0[cell_of(u.x, u.y)] = 1
 			else:
 				_occ1[cell_of(u.x, u.y)] = 1
-	# Melee attackers stand in slots around their target: its four sides, plus diagonals for big units.
+	# Melee attackers stand in slots around their target: its four sides and four corners.
 	# A slot is closed when one of the target's own side is standing there, or terrain, or the board edge.
 	# So a wall of tanks shows only its front, a V of tanks shows more, and spaced tanks can be surrounded.
 	for v: U in units:
@@ -959,20 +981,36 @@ func step() -> void:
 				var bk := -1
 				var bq := 1e9
 				for k in mini(best.slots, 8):
-					if best.open[k] == 0 or best.claim[k] >= 0:
+					if best.open[k] == 0:
 						continue
+					var sx: float = best.x + DX8[k] * (best.r + u.r + 0.04)
+					var sy: float = best.y + DY8[k] * (best.r + u.r + 0.04)
+					var q2: float = (sx - u.x) * (sx - u.x) + (sy - u.y) * (sy - u.y)
+					if q2 >= bq:
+						continue
+					if best.claim[k] >= 0:
+						# A slot someone is still walking to goes to whoever is clearly closer to it. Without
+						# this, attackers stuck behind the crowd kept slots they could never get to, and the
+						# ones standing right beside the target just watched.
+						var h: U = units[best.claim[k]]
+						var hr: float = h.r + best.r + 0.2
+						if (h.x - best.x) * (h.x - best.x) + (h.y - best.y) * (h.y - best.y) <= hr * hr:
+							continue
+						if sqrt(q2) + 0.3 >= sqrt((h.x - sx) * (h.x - sx) + (h.y - sy) * (h.y - sy)):
+							continue
 					if not _slot_reach(u, best, k):
 						continue
-					var qx: float = best.x + DX8[k] * (best.r + u.r + 0.04) - u.x
-					var qy: float = best.y + DY8[k] * (best.r + u.r + 0.04) - u.y
-					if qx * qx + qy * qy < bq:
-						bq = qx * qx + qy * qy
-						bk = k
+					bq = q2
+					bk = k
 				if bk >= 0:
+					if best.claim[bk] >= 0:
+						units[best.claim[bk]].eng = -1
+						units[best.claim[bk]].slot = -1
+					else:
+						best.free_n -= 1
 					u.eng = best.id
 					u.slot = bk
 					best.claim[bk] = u.id
-					best.free_n -= 1
 			if u.eng == best.id:
 				# Walk to the slot itself, and fight from wherever it is within reach on the way.
 				gx = best.x + DX8[u.slot] * (best.r + u.r + 0.04)
@@ -1014,6 +1052,9 @@ func step() -> void:
 				u.cd = 1.0 / (u.aspd * slow * ((1.0 + ev("haste", "pct") / 100.0) if tick < u.haste_t else 1.0))
 				var a := u.atk * ((1.0 + ev("rage", "pct") / 100.0) if tick < u.rage_t else 1.0)
 				u.act_t = tick
+				# Every basic attack earns mana: the main source for melee units, a top-up for ranged ones.
+				if u.maxmana > 0.0:
+					u.mana = minf(u.maxmana, u.mana + ev("managain", "melee_hit" if u.rng <= 0.0 else "ranged_hit"))
 				if record:
 					events.append({"e": "atk", "id": u.id, "tx": best.x, "ty": best.y})
 				if u.proj > 0.0:
