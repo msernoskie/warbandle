@@ -4,7 +4,7 @@ extends RefCounted
 ## the same army against the same enemies always plays out the same way.
 
 ## Bump when battle rules change, so saved gold and attempts for the old rules are not reused.
-const VERSION := 25
+const VERSION := 26
 const DT := 0.05
 const MAXT := 45.0
 const COLS := 10
@@ -83,6 +83,7 @@ const EFFECTS_BASE := {
 	"rage": {"name": "War Cry", "kind": "Buff", "from": "Warlord ability", "p": {"pct": 30.0, "secs": 5.0, "heal": 15.0}},
 	"shield": {"name": "Shield Wall", "kind": "Buff", "from": "Tank ability", "p": {"pct": 35.0, "secs": 4.0}},
 	"managain": {"name": "Mana from fighting", "kind": "Rule", "from": "All units", "p": {"melee_hit": 7.0, "melee_taken": 2.0, "ranged_hit": 4.0}},
+	"aim": {"name": "Same-row priority", "kind": "Rule", "from": "Your units", "p": {"row": 1.0}},
 	"whirl": {"name": "Whirlwind", "kind": "Ability", "from": "Fighter ability", "p": {"pct": 70.0, "secs": 3.0, "every": 0.5, "radius": 1.4}},
 	"mana": {"name": "Mana potion", "kind": "Item", "from": "Item shop", "p": {"cost": 2.0, "bonus": 10.0, "secs": 6.0}},
 	"health": {"name": "Health potion", "kind": "Item", "from": "Item shop", "p": {"cost": 2.0, "regen": 25.0, "secs": 4.0}},
@@ -99,6 +100,7 @@ const PARAM_LABELS := {
 	"rage": {"pct": "% more attack", "secs": "Seconds", "heal": "Heals % of max health"},
 	"shield": {"pct": "Shield, % of max health", "secs": "Seconds"},
 	"managain": {"melee_hit": "Melee: mana per basic attack", "melee_taken": "Melee: mana each time it is hit", "ranged_hit": "Ranged: mana per basic attack"},
+	"aim": {"row": "An enemy in the same row counts as this many squares closer"},
 	"whirl": {"pct": "% of attack per hit", "secs": "Seconds spinning", "every": "Seconds between hits", "radius": "Reach in squares"},
 	"mana": {"cost": "Gold", "bonus": "Extra mana a second", "secs": "Seconds"},
 	"health": {"cost": "Gold", "regen": "Health a second", "secs": "Seconds"},
@@ -930,6 +932,9 @@ func step() -> void:
 			# one that is out of range or behind something that stops shots.
 			if not melee and (d > u.rng or not _clear_line(no_shot, u.x, u.y, v.x, v.y)):
 				e += 100.0
+			# The player's units favour an enemy in their own row: it counts as that much closer.
+			if u.team == 0 and int(u.y) == int(v.y):
+				e -= ev("aim", "row")
 			if v.id == u.eng:
 				e -= 1.0
 			elif melee:
