@@ -28,10 +28,11 @@ const STATS := [
 	["Defence", "Reduces physical damage. 100 defence halves it: damage is multiplied by 100 / (100 + defence)."],
 	["Magic resist", "The same as defence, against magic damage such as the mage's bolts and Meteor."],
 	["Mana", "How much mana the unit needs to cast its ability."],
-	["Mana per second", "Mana gained each second while the unit has an enemy to fight. Mana divided by this is the time between casts."],
+	["Mana per second", "Mana gained each second while the unit has an enemy to fight. Ranged units have it; melee units have none."],
+	["Mana from fighting", "Melee units earn a flat amount of mana for each basic attack they make and each hit they take. Ranged units earn a little for each basic attack on top of their mana per second."],
 	["Range", "How far a unit can attack, in squares. Melee units must stand next to their target."],
 	["Move speed", "Squares walked per second."],
-	["Melee slots", "Melee attackers stand in slots around their target: its four sides, with one or two diagonals more on a brute or the Warlord. One attacker per slot. A slot is closed when one of the target's own side stands there, or rocks, water or the edge of the field. So tanks stacked in a wall show only their fronts, tanks in a V show more, and tanks standing apart can be surrounded. Attackers with no slot go looking for someone else."],
+	["Melee slots", "Melee attackers stand in slots around their target: its four sides and four corners, so eight small attackers can surround one unit. Big attackers need more room, so fewer of them fit. One attacker per slot. A slot is closed when one of the target's own side stands there, or rocks, water or the edge of the field. So tanks stacked in a wall show only their fronts, tanks in a V show more, and tanks standing apart can be surrounded. Attackers with no slot go looking for someone else."],
 	["Cost", "Gold to hire one. A 2-star unit is three copies merged: triple health, triple attack, and its ability hits three times as hard."],
 ]
 
@@ -55,6 +56,10 @@ var _tw: Tween
 ## The book starts closed: just its spine at the edge of the screen. Clicking the spine opens it.
 var collapsed := true
 var spine: Button
+var _leather: StyleBoxFlat
+var _hot := false
+## Width of the strip on the left of the open book that closes it when clicked.
+const TAB := 30.0
 
 
 func _ready() -> void:
@@ -70,6 +75,10 @@ func _ready() -> void:
 	leather.content_margin_top = 10
 	leather.content_margin_bottom = 10
 	add_theme_stylebox_override("panel", leather)
+	_leather = leather
+	mouse_exited.connect(func():
+		_hot = false
+		queue_redraw())
 
 	serif = SystemFont.new()
 	serif.font_names = PackedStringArray(["Georgia", "Palatino", "Book Antiqua", "Times New Roman", "serif"])
@@ -79,8 +88,12 @@ func _ready() -> void:
 	holder.clip_contents = true
 	add_child(holder)
 	spine = Button.new()
-	spine.text = "F\nI\nE\nL\nD\n\nG\nU\nI\nD\nE"
-	spine.tooltip_text = "Open the field guide: units, abilities, stats, enemies, terrain and how to play."
+	spine.text = "H\nE\nL\nP"
+	spine.tooltip_text = "Open the help book: units, abilities, stats, enemies, terrain and how to play."
+	# A solid arrow under the word. The open book shows the same arrow hollow, with a chevron in front.
+	spine.draw.connect(func():
+		var m := Vector2(spine.size.x / 2.0, spine.size.y / 2.0 + 78.0)
+		spine.draw_colored_polygon(_arrow(m), Color("f4c64b") if spine.is_hovered() else Color("e3c98a")))
 	spine.flat = true
 	spine.add_theme_font_override("font", serif)
 	spine.add_theme_font_size_override("font_size", 17)
@@ -160,10 +173,44 @@ func set_collapsed(c: bool) -> void:
 	collapsed = c
 	holder.visible = not c
 	spine.visible = c
-	custom_minimum_size = Vector2(46 if c else 300, 0)
+	custom_minimum_size = Vector2(46 if c else 322, 0)
+	_leather.content_margin_left = 8.0 if c else TAB
+	queue_redraw()
 	if bool(Store.data.profile.get("book_open", false)) == c:
 		Store.data.profile["book_open"] = not c
 		Store.save()
+
+
+## A wide arrowhead pointing right, centred on m.
+func _arrow(m: Vector2) -> PackedVector2Array:
+	return PackedVector2Array([m + Vector2(-7, -13), m + Vector2(7, 0), m + Vector2(-7, 13)])
+
+
+## Open, the leather strip on the left carries a hollow arrow with a chevron in front: click to close.
+func _draw() -> void:
+	if collapsed:
+		return
+	var col := Color("f4c64b") if _hot else Color("e3c98a")
+	var m := Vector2(TAB / 2.0 - 2.0, size.y / 2.0)
+	var a := _arrow(m)
+	a.append(a[0])
+	draw_polyline(a, col, 2.0, true)
+	draw_polyline(PackedVector2Array([m + Vector2(4, -13), m + Vector2(18, 0), m + Vector2(4, 13)]), col, 2.0, true)
+
+
+func _gui_input(e: InputEvent) -> void:
+	if collapsed:
+		return
+	if e is InputEventMouseMotion:
+		var hot: bool = e.position.x < TAB
+		if hot != _hot:
+			_hot = hot
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hot else Control.CURSOR_ARROW
+			queue_redraw()
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and e.position.x < TAB:
+		_hot = false
+		mouse_default_cursor_shape = Control.CURSOR_ARROW
+		set_collapsed(true)
 
 
 func set_day(d: Dictionary) -> void:
@@ -241,9 +288,16 @@ func _ability_pic(type: String) -> PanelContainer:
 	return p
 
 
+func _type_of(d: Dictionary) -> String:
+	for t in Sim.defs:
+		if Sim.defs[t] == d:
+			return t
+	return "tank"
+
+
 func _stat_line(d: Dictionary) -> String:
-	return "Health %d · Attack %d · %s attacks a second\nDefence %d · Magic resist %d · %s\nMana %d, %d a second" % [int(d.hp), int(d.atk), str(snappedf(float(d.aspd), 0.01)), int(d.def), int(d.mr),
-		("Range %s" % str(snappedf(float(d.range), 0.1))) if float(d.range) > 0.0 else "Melee", int(d.mana), int(d.mgen)]
+	return "Health %d · Attack %d · %s attacks a second\nDefence %d · Magic resist %d · %s\nMana %d: %s" % [int(d.hp), int(d.atk), str(snappedf(float(d.aspd), 0.01)), int(d.def), int(d.mr),
+		("Range %s" % str(snappedf(float(d.range), 0.1))) if float(d.range) > 0.0 else "Melee", int(d.mana), Sim.mana_note(_type_of(d))]
 
 
 func _render() -> void:
@@ -301,11 +355,10 @@ func _render() -> void:
 				var d: Dictionary = Sim.defs[t]
 				_entry(UI.icon(t, 36), "%s · %d gold" % [d.name, int(d.cost)], "%s\n%s\nCasts %s." % [d.about, _stat_line(d), d.ability])
 		"abilities":
-			body.add_child(_text("A unit's mana fills while it fights. At full mana it casts, and the icon appears above its head.", 13, FADED, true))
+			body.add_child(_text("A unit's mana fills while it fights: melee units from attacking and being hit, ranged units over time and from attacking. At full mana it casts, and the icon appears above its head.", 13, FADED, true))
 			for t in Sim.PLAYER_TYPES + Sim.FOE_TYPES:
 				var d: Dictionary = Sim.defs[t]
-				var every := float(d.mana) / maxf(0.01, float(d.mgen))
-				_entry(_ability_pic(t), "%s (%s)" % [d.ability, d.name], "%s Ready about every %s seconds." % [Sim.ability_desc(t, 1.0), str(snappedf(every, 0.1))])
+				_entry(_ability_pic(t), "%s (%s)" % [d.ability, d.name], "%s Needs %d mana (%s)." % [Sim.ability_desc(t, 1.0), int(d.mana), Sim.mana_note(t)])
 		"stats":
 			for row in STATS:
 				_entry(null, row[0], row[1])

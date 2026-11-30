@@ -14,6 +14,11 @@ var cell := 48.0
 var bars := false
 var hp := 1.0
 var mana := 0.0
+## The full health and mana of this unit, for the numbers on its bars.
+var hp_max := 1.0
+## True while units are being placed: the health number shows even at full health.
+var show_num := false
+var mana_max := 0.0
 var shield := 0.0
 var moving := false
 var kind := ""
@@ -61,6 +66,8 @@ func setup(type: String, team_: int, star_: int, cell_: float, show_bars: bool) 
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	radius = float(Sim.defs[type].r)
 	bars = show_bars
+	hp_max = Sim.star_stat(type, "hp", star_)
+	mana_max = Sim.star_stat(type, "mana", star_)
 	body = Node2D.new()
 	add_child(body)
 	var skin := Sprites.skin_of(type)
@@ -201,21 +208,34 @@ func _draw() -> void:
 		draw_rect(box, Color(0.08, 0.07, 0.11, 0.88 * a))
 		draw_rect(box, Color(0.96, 0.78, 0.3, a) if item_state == 1 else Color(1, 1, 1, 0.45 * a), false, 2.0)
 		draw_texture_rect(Sprites.item_tex(item), Rect2(box.position + Vector2(3, 3), Vector2(z, z)), false, Color(1, 1, 1, a))
-	var top := -s / 2.0 - 13.0
+	# Health on top with its number, and for units with an ability a slimmer mana bar right under it.
+	# The number always shows while placing units; in a battle it shows once the unit has taken damage.
+	var has_mana := mana_max > 0.0
+	var bh := 10.0
+	var mh := 5.0
+	var top := -s / 2.0 - (bh + mh + 4.0 if has_mana else bh + 3.0)
 	if bars and hp > 0.0:
-		var bw := s * 0.9
+		var bw := maxf(s * 0.9, 46.0)
 		var x0 := -bw / 2.0
-		# Health on top, and for units with an ability a mana bar of the same size right under it.
-		var has_mana := mana > 0.0 or float(Sim.defs[kind].get("mana", 0.0)) > 0.0
-		draw_rect(Rect2(x0 - 1, top - 1, bw + 2, 11 if has_mana else 6), Color("14121c"))
-		draw_rect(Rect2(x0, top, bw * clampf(hp_lag, 0.0, 1.0), 4), Color(1, 1, 1, 0.85))
-		draw_rect(Rect2(x0, top, bw * clampf(hp, 0.0, 1.0), 4), col)
+		var font := ThemeDB.fallback_font
+		draw_rect(Rect2(x0 - 1, top - 1, bw + 2, (bh + mh + 3.0) if has_mana else bh + 2.0), Color("14121c"))
+		draw_rect(Rect2(x0, top, bw, bh), Color("2a2230"))
+		draw_rect(Rect2(x0, top, bw * clampf(hp_lag, 0.0, 1.0), bh), Color(1, 1, 1, 0.85))
+		draw_rect(Rect2(x0, top, bw * clampf(hp, 0.0, 1.0), bh), col.darkened(0.25))
 		if shield > 0.0:
-			draw_rect(Rect2(x0, top, bw * clampf(shield, 0.0, 1.0), 4), Color(1.0, 0.95, 0.7, 0.8))
+			draw_rect(Rect2(x0, top, bw * clampf(shield, 0.0, 1.0), 3), Color(1.0, 0.95, 0.7, 0.9))
+		var ht := "%d/%d" % [maxi(1, int(round(hp * hp_max))), int(hp_max)]
+		if show_num or hp < 0.999:
+			draw_string_outline(font, Vector2(x0, top + bh - 1.5), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, 9, 3, Color(0, 0, 0, 0.85))
+			draw_string(font, Vector2(x0, top + bh - 1.5), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, 9, Color.WHITE)
 		if has_mana:
-			draw_rect(Rect2(x0, top + 5, bw, 4), Color("2b2740"))
+			var my := top + bh + 1.0
+			draw_rect(Rect2(x0, my, bw, mh), Color("2b2740"))
 			# The bar brightens for the last stretch, so a cast about to go off stands out.
-			draw_rect(Rect2(x0, top + 5, bw * clampf(mana, 0.0, 1.0), 4), Color("d9c8ff") if mana >= 0.85 else Color("8d6be8"))
+			draw_rect(Rect2(x0, my, bw * clampf(mana, 0.0, 1.0), mh), Color("d9c8ff") if mana >= 0.85 else Color("8d6be8"))
+		elif mana > 0.0:
+			# A lit bomber: its fuse burning down, as a thin strip under the health bar.
+			draw_rect(Rect2(x0, top + bh + 1.0, bw * clampf(mana, 0.0, 1.0), 3), Color("ff7a4a"))
 		top -= 3.0
 	if star == 2:
 		for i in 2:
