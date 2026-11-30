@@ -1,0 +1,5 @@
+godot/.godot/
+godot/export/
+# Tiny Swords art: free to download, not ours to redistribute. See godot/assets/CREDITS.md.
+godot/assets/ts/
+.DS_Store

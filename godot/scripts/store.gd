@@ -1,0 +1,235 @@
+extends Node
+## Everything the game remembers.
+##
+## Two layers. "Published" is a file shipped inside the game (res://data/published.json): unit stats,
+## effects, looks, scheduled scenarios and curated challenges, the same for every player.
+## "Local" is this player's own file: their attempts and best times, plus, for the admin, a working
+## copy of the shared data that only reaches players when it is published and the game is rebuilt.
+## A second shipped file (res://data/days.json) holds days generated ahead of time and proven beatable.
+
+const PATH := "user://warband.json"
+const PUB_PATH := "res://data/published.json"
+const DAYS_PATH := "res://data/days.json"
+const SHARED := ["scenarios", "units", "looks2", "effects", "curated"]
+
+var data := {"days": {}, "scenarios": {}, "units": {}, "gold": {}, "looks2": {}, "effects": {}, "curated": {}, "profile": {}, "scores": {}}
+var pub := {}
+var bundled := {}
+
+var _asked_admin := false
+
+
+func _read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed = JSON.parse_string(f.get_as_text())
+	return parsed if parsed is Dictionary else {}
+
+
+func _ready() -> void:
+	if OS.has_feature("web"):
+		_asked_admin = str(JavaScriptBridge.eval("window.location.search")).contains("admin")
+	pub = _read(PUB_PATH)
+	bundled = _read(DAYS_PATH)
+	var had := FileAccess.file_exists(PATH)
+	var parsed := _read(PATH)
+	for k in data.keys():
+		if parsed.get(k) is Dictionary:
+			data[k] = parsed[k]
+	if not had:
+		# First run on this machine: start the working copy from what is published.
+		for k in SHARED:
+			if pub.get(k) is Dictionary:
+				data[k] = pub[k].duplicate(true)
+	apply()
+
+
+func save() -> void:
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+
+
+## The developer tabs (Scenarios, Units) always show in the desktop project. In the browser they
+## show when the address ends in ?admin. There is no sign-in: what they edit stays in that browser.
+func is_admin() -> bool:
+	return _asked_admin or not OS.has_feature("web")
+
+
+## The name a player types after a win. Letters and digits only, 16 at most.
+static func clean_name(t: String) -> String:
+	var out := ""
+	for ch in t:
+		if (ch >= "0" and ch <= "9") or (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z"):
+			out += ch
+	return out.substr(0, 16)
+
+
+func player_name() -> String:
+	return clean_name(str(data.profile.get("name", "")))
+
+
+func set_player_name(n: String) -> void:
+	data.profile["name"] = clean_name(n)
+	save()
+
+
+## Record a clear on the leaderboard for one board. One entry per name, best result kept.
+## Today this list lives on the player's own device; a score server would receive the same call.
+func post_score(slot: String, key: String, name: String, attempts: int, best: float) -> void:
+	var k := slot + ":" + key
+	if not (data.scores.get(k) is Dictionary):
+		data.scores[k] = {}
+	data.scores[k][clean_name(name)] = {"a": attempts, "t": best}
+	save()
+
+
+func drop_score(slot: String, key: String, name: String) -> void:
+	var k := slot + ":" + key
+	if data.scores.get(k) is Dictionary:
+		data.scores[k].erase(name)
+
+
+## The leaderboard for one board: fewest attempts first, then fastest clear.
+func scores(slot: String, key: String) -> Array:
+	var out: Array = []
+	var src = data.scores.get(slot + ":" + key)
+	if src is Dictionary:
+		for n in src:
+			out.append({"name": str(n), "a": int(src[n].get("a", 0)), "t": float(src[n].get("t", 0.0))})
+	out.sort_custom(func(x, y): return x.a < y.a or (x.a == y.a and (x.t < y.t or (x.t == y.t and x.name < y.name))))
+	return out
+
+
+## Shared data as this session should see it: the admin's working copy, or what was published.
+func shared(k: String) -> Dictionary:
+	if is_admin():
+		return data[k]
+	var p = pub.get(k)
+	return p if p is Dictionary else {}
+
+
+func apply() -> void:
+	Sim.apply_overrides(shared("units"))
+	Sim.apply_effects(shared("effects"))
+	Sprites.set_skins(shared("looks2"))
+
+
+## Write the admin's working copy into the game's own files. Only works when the game is run from its
+## project folder (the editor, or godot --path), and reaches players at the next build.
+func publish() -> String:
+	if OS.has_feature("web"):
+		return "Publishing works from the desktop project, not the browser."
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://data"))
+	var f := FileAccess.open(PUB_PATH, FileAccess.WRITE)
+	if f == null:
+		return "Could not write the published file. Run the game from its project folder."
+	var out := {}
+	for k in SHARED:
+		out[k] = data[k]
+	f.store_string(JSON.stringify(out, "\t"))
+	pub = out.duplicate(true)
+	return ""
+
+
+func get_day(slot: String, key: String) -> Dictionary:
+	return data.days.get(slot + ":" + key, {})
+
+
+func set_day(slot: String, key: String, st: Dictionary) -> void:
+	data.days[slot + ":" + key] = st.duplicate(true)
+	save()
+
+
+func get_gold(slot: String, key: String) -> int:
+	return int(data.gold.get(slot + ":" + key, -1))
+
+
+func set_gold(slot: String, key: String, g: int) -> void:
+	data.gold[slot + ":" + key] = g
+	save()
+
+
+## Tidy a stored board (scheduled day, curated challenge or generated day) into the shape the game uses.
+func _clean(d):
+	if not (d is Dictionary) or not (d.get("enemies") is Array):
+		return null
+	var en: Array = []
+	for e in d.enemies:
+		if e is Dictionary and Sim.FOE_TYPES.has(e.get("t")):
+			en.append({"t": str(e.t), "x": float(e.x), "y": float(e.y)})
+	if en.is_empty():
+		return null
+	var ter: Array = []
+	if d.get("terrain") is Array:
+		for t in d.terrain:
+			if t is Dictionary and Sim.TERRAIN.has(t.get("k")):
+				ter.append({"k": str(t.k), "c": int(t.c), "r": int(t.r)})
+	return {"name": str(d.get("name", "Custom warband")), "blurb": str(d.get("blurb", "")), "enemies": en, "gold": int(d.get("gold", 0)), "terrain": ter}
+
+
+func get_scenario(date: String):
+	return _clean(shared("scenarios").get(date))
+
+
+func set_scenario(date: String, d: Dictionary) -> void:
+	data.scenarios[date] = d
+	save()
+
+
+func del_scenario(date: String) -> void:
+	data.scenarios.erase(date)
+	save()
+
+
+## A day generated ahead of time and proven beatable, if the rules have not changed since it was made.
+func bundled_day(date: String):
+	if str(bundled.get("rules", "")) != Daily.rules_key() or not (bundled.get("days") is Dictionary):
+		return null
+	return _clean(bundled.days.get(date))
+
+
+func get_curated() -> Array:
+	var out: Array = []
+	var src := shared("curated")
+	var ids := src.keys()
+	ids.sort()
+	for id in ids:
+		var c = _clean(src[id])
+		if c != null:
+			c["id"] = str(id)
+			out.append(c)
+	return out
+
+
+func add_curated(d: Dictionary) -> String:
+	var id := "c%d" % int(Time.get_unix_time_from_system() * 1000.0)
+	data.curated[id] = d
+	save()
+	return id
+
+
+func del_curated(id: String) -> void:
+	data.curated.erase(id)
+	save()
+
+
+func set_skins(o: Dictionary) -> void:
+	data.looks2 = o
+	save()
+	apply()
+
+
+func set_effects(o: Dictionary) -> void:
+	data.effects = o
+	save()
+	apply()
+
+
+func set_units(overrides: Dictionary) -> void:
+	data.units = overrides
+	save()
+	apply()

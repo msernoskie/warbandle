@@ -1,0 +1,901 @@
+class_name Play
+extends HBoxContainer
+## The daily challenge: buy and place units, start the battle, watch it play out.
+
+signal test_ended
+
+var date := ""
+var day: Dictionary = {}
+var key := ""
+var gold := -1
+var st: Dictionary = {"attempts": 0, "won": false, "win_attempts": 0, "best": 0.0, "army": []}
+var phase := "setup"
+var sel := "tank"
+var pick := -1
+var sim: Sim = null
+var speed := 1.0
+var acc := 0.0
+var sandbox = null
+## A curated challenge being played instead of today's battle, and where its progress is saved.
+var challenge = null
+var slot := ""
+var test_lbl: Label
+var test_btn: Button
+var calib: Daily.Calib = null
+var _pulse_tw: Tween = null
+## The unit shown in the stats panel: {t, star, foe}. Empty hides the panel.
+var info := {}
+## The potion picked in the item shop, waiting to be given to a unit. Empty when none.
+var sel_item := ""
+var item_btns := {}
+var info_panel: PanelContainer
+var info_icon: TextureRect
+var info_name: Label
+var info_tab1: Button
+var info_tab2: Button
+var info_stats: HBoxContainer
+var info_ab_icon: TextureRect
+var info_ab_lbl: Label
+
+var board: Board
+var eyebrow: Label
+var name_lbl: Label
+var blurb_lbl: Label
+var att_lbl: Label
+var best_lbl: Label
+var start_btn: Button
+var clear_btn: Button
+var speed_btn: Button
+var _msg := ""
+var act_lbl: Label
+var merge_btn: Button
+var split_btn: Button
+var sell_btn: Button
+var shop_btns := {}
+var result: CenterContainer
+var res_title: Label
+var res_text: Label
+var res_again: Button
+var name_row: HBoxContainer
+var name_in: LineEdit
+var name_note: Label
+var name_change: Button
+## How the last battle ended, kept for the debug export.
+var last := {}
+var dbg: AcceptDialog
+var dbg_text: TextEdit
+var test_bar: HBoxContainer
+var book: Book
+
+
+func _ready() -> void:
+	add_theme_constant_override("separation", 12)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Everything around the battlefield is kept compact so the battlefield itself gets the height.
+	left.add_theme_constant_override("separation", 5)
+	# Three columns: the barracks (units and items to buy), the battlefield with its controls, and the book.
+	# The cards sit beside the battlefield, not under it, so the battlefield gets the full height.
+	var barracks := VBoxContainer.new()
+	barracks.custom_minimum_size = Vector2(236, 0)
+	barracks.add_theme_constant_override("separation", 6)
+	add_child(barracks)
+	add_child(left)
+
+	test_bar = HBoxContainer.new()
+	test_lbl = UI.label("", 14, UI.GOLD, true)
+	test_bar.add_child(test_lbl)
+	test_btn = UI.button("", _leave_mode)
+	test_bar.add_child(test_btn)
+	test_bar.hide()
+	left.add_child(test_bar)
+
+	var brief := HBoxContainer.new()
+	brief.add_theme_constant_override("separation", 20)
+	left.add_child(brief)
+	var bv := VBoxContainer.new()
+	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brief.add_child(bv)
+	eyebrow = UI.label("TODAY'S ENEMY", 11, UI.MUTED)
+	name_lbl = UI.label("", 22, UI.FOE)
+	blurb_lbl = UI.label("", 14, UI.MUTED, true)
+	bv.add_child(eyebrow)
+	bv.add_child(name_lbl)
+	bv.add_child(blurb_lbl)
+	# The briefing lives in the book (Today's Enemy) to leave the board more room.
+	blurb_lbl.hide()
+	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
+	best_lbl = _stat(brief, "BEST CLEAR", UI.FG)
+	start_btn = UI.button("START BATTLE", _on_start)
+	start_btn.custom_minimum_size = Vector2(250, 52)
+	UI.style(start_btn, UI.GOLD, Color("221a05"), 24)
+	brief.add_child(start_btn)
+
+	var arc := AspectRatioContainer.new()
+	arc.ratio = Board.ASPECT
+	arc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	arc.alignment_vertical = AspectRatioContainer.ALIGNMENT_BEGIN
+	left.add_child(arc)
+	board = Board.new()
+	board.cell_clicked.connect(_on_cell)
+	board.cell_right_clicked.connect(_on_right)
+	board.cell_dragged.connect(_on_drag)
+	arc.add_child(board)
+	result = CenterContainer.new()
+	# Units and effects on the board use raised draw layers; the result panel has to sit above all of them.
+	result.z_index = 300
+	result.hide()
+	arc.add_child(result)
+	var rp := UI.panel("")
+	result.add_child(rp[0])
+	res_title = UI.label("", 30, UI.WIN)
+	res_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	res_text = UI.label("", 15)
+	res_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	res_again = UI.button("", _again)
+	rp[1].add_child(res_title)
+	rp[1].add_child(res_text)
+	name_note = UI.label("", 13, UI.MUTED)
+	name_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rp[1].add_child(name_note)
+	name_row = HBoxContainer.new()
+	rp[1].add_child(name_row)
+	name_in = LineEdit.new()
+	name_in.placeholder_text = "Your name, letters and numbers"
+	name_in.max_length = 16
+	name_in.custom_minimum_size = Vector2(240, 0)
+	name_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_in.text_changed.connect(_name_typed)
+	name_in.text_submitted.connect(func(_t: String): _post_name())
+	name_row.add_child(name_in)
+	name_row.add_child(UI.button("Post to leaderboard", _post_name))
+	name_change = UI.button("Change name", func():
+		name_row.show()
+		name_change.hide()
+		name_note.text = "Enter the name to show on the leaderboard.")
+	name_change.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rp[1].add_child(name_change)
+	rp[1].add_child(res_again)
+
+	var row := HBoxContainer.new()
+	left.add_child(row)
+	clear_btn = UI.button("Clear army", _on_clear)
+	speed_btn = UI.button("Speed 1x", _on_speed)
+	for n in [clear_btn, speed_btn]:
+		row.add_child(n)
+	var db := UI.button("Debug", _on_debug)
+	db.tooltip_text = "Copy this exact board (enemies, terrain, your army, stats) as text, to report a problem."
+	row.add_child(db)
+	dbg = AcceptDialog.new()
+	dbg.title = "Debug export"
+	var dv := VBoxContainer.new()
+	dv.add_child(UI.label("Copied to the clipboard. If pasting gives nothing, select the text below and copy it.", 13, UI.MUTED))
+	dbg_text = TextEdit.new()
+	dbg_text.editable = false
+	dbg_text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	dbg_text.custom_minimum_size = Vector2(620, 300)
+	dbg_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dv.add_child(dbg_text)
+	dbg.add_child(dv)
+	add_child(dbg)
+	var acts := row
+	act_lbl = UI.label("", 13, UI.MUTED, true)
+	# The hint keeps a fixed two-line box. Longer text is trimmed with an ellipsis (the full text is in
+	# the tooltip) so a changing message never resizes the row and with it the battlefield.
+	act_lbl.custom_minimum_size = Vector2(0, 96)
+	act_lbl.max_lines_visible = 5
+	act_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	act_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	act_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+	merge_btn = UI.button("MERGE TO 2-STAR", _act.bind("merge"))
+	merge_btn.custom_minimum_size = Vector2(180, 42)
+	UI.style(merge_btn, UI.GOLD, Color("221a05"), 17)
+	split_btn = UI.button("SPLIT INTO 3", _act.bind("split"))
+	UI.style(split_btn, Color("57c8f2"), Color("06222e"), 15)
+	sell_btn = UI.button("SELL", _act.bind("sell"))
+	UI.style(sell_btn, Color("d9455f"), Color("2b060d"), 15)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	acts.add_child(gap)
+	for n in [merge_btn, split_btn, sell_btn]:
+		acts.add_child(n)
+
+	var ip := UI.panel("")
+	info_panel = ip[0]
+	ip[1].add_theme_constant_override("separation", 2)
+	for side in ["top", "bottom"]:
+		ip[0].get_child(0).add_theme_constant_override("margin_" + side, 5)
+	left.add_child(info_panel)
+	var ih := HBoxContainer.new()
+	ih.add_theme_constant_override("separation", 10)
+	# Tall enough for a name plus the item it carries, so selecting a unit with an item changes nothing.
+	ih.custom_minimum_size = Vector2(0, 44)
+	ip[1].add_child(ih)
+	info_icon = UI.icon("tank", 40)
+	ih.add_child(info_icon)
+	info_name = UI.label("", 16, UI.GOLD)
+	info_name.custom_minimum_size = Vector2(150, 0)
+	ih.add_child(info_name)
+	info_ab_icon = TextureRect.new()
+	info_ab_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	info_ab_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	info_ab_icon.custom_minimum_size = Vector2(36, 36)
+	info_ab_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ih.add_child(info_ab_icon)
+	info_ab_lbl = UI.label("", 13, UI.ABILITY, true)
+	info_ab_lbl.custom_minimum_size = Vector2(0, 40)
+	info_ab_lbl.max_lines_visible = 2
+	info_ab_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	info_ab_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+	info_ab_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ih.add_child(info_ab_lbl)
+	info_tab1 = UI.button("1-STAR", _info_star.bind(1))
+	info_tab2 = UI.button("2-STAR", _info_star.bind(2))
+	for tb in [info_tab1, info_tab2]:
+		tb.toggle_mode = true
+		tb.custom_minimum_size = Vector2(90, 0)
+		tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ih.add_child(tb)
+	info_stats = HBoxContainer.new()
+	info_stats.add_theme_constant_override("separation", 14)
+	ip[1].add_child(info_stats)
+
+	barracks.add_child(UI.label("UNITS", 11, UI.MUTED))
+	var shop := VBoxContainer.new()
+	shop.add_theme_constant_override("separation", 6)
+	barracks.add_child(shop)
+	for t in Sim.PLAYER_TYPES:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.icon = Sprites.tex(t)
+		b.expand_icon = true
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.custom_minimum_size = Vector2(0, 56)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(_on_shop.bind(t))
+		shop.add_child(b)
+		shop_btns[t] = b
+
+	barracks.add_child(UI.label("ITEMS", 11, UI.MUTED))
+	var items := VBoxContainer.new()
+	items.add_theme_constant_override("separation", 6)
+	barracks.add_child(items)
+	for k in Sim.ITEMS:
+		var ib := Button.new()
+		ib.toggle_mode = true
+		ib.icon = Sprites.item_tex(k)
+		ib.expand_icon = true
+		ib.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ib.custom_minimum_size = Vector2(0, 62)
+		ib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ib.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		ib.clip_text = true
+		ib.add_theme_font_size_override("font_size", 13)
+		ib.pressed.connect(_on_item.bind(k))
+		items.add_child(ib)
+		item_btns[k] = ib
+	# The hint lives at the foot of the barracks column, in a box of fixed height.
+	barracks.add_child(act_lbl)
+
+	book = Book.new()
+	add_child(book)
+
+	boot()
+
+
+func _stat(parent: Node, title: String, col: Color) -> Label:
+	var v := VBoxContainer.new()
+	v.add_child(UI.label(title, 11, UI.MUTED))
+	var l := UI.label("", 22, col)
+	v.add_child(l)
+	parent.add_child(v)
+	return l
+
+
+func say(t: String) -> void:
+	_msg = t
+
+
+func boot() -> void:
+	date = Daily.today()
+	slot = date
+	if sandbox != null:
+		day = sandbox
+	elif challenge != null:
+		day = challenge
+		slot = "c:" + str(challenge.id)
+	else:
+		# A day the developer scheduled wins, then one generated ahead and proven beatable,
+		# and only then one made up on the spot.
+		var c = Store.get_scenario(date)
+		if c == null:
+			c = Store.bundled_day(date)
+		day = c if c != null else Daily.gen_day(date)
+	key = Daily.key_of(day)
+	var raw: Dictionary = {} if sandbox != null else Store.get_day(slot, key)
+	st = {"attempts": int(raw.get("attempts", 0)), "won": bool(raw.get("won", false)), "win_attempts": int(raw.get("win_attempts", 0)), "best": float(raw.get("best", 0.0)), "army": []}
+	for p in raw.get("army", []):
+		if Sim.PLAYER_TYPES.has(p.get("t")):
+			st.army.append({"t": str(p.t), "c": int(p.c), "r": int(p.r), "s": int(p.get("s", 1)), "i": str(p.get("i", "")) if Sim.ITEMS.has(p.get("i", "")) else ""})
+	phase = "setup"
+	sim = null
+	pick = -1
+	info = {}
+	sel_item = ""
+	result.hide()
+	test_bar.visible = sandbox != null or challenge != null
+	if sandbox != null:
+		eyebrow.text = "TEST SCENARIO"
+		test_lbl.text = "Test battle. Nothing here is recorded."
+		test_btn.text = "Back to the editor"
+	elif challenge != null:
+		eyebrow.text = "CURATED CHALLENGE"
+		test_lbl.text = "Curated challenge. Attempts and best time are kept for this board."
+		test_btn.text = "Back to today's battle"
+	else:
+		eyebrow.text = "TODAY'S ENEMY"
+	name_lbl.text = str(day.name)
+	blurb_lbl.text = str(day.blurb)
+	say("")
+
+	book.set_day(day)
+
+	for t in Sim.PLAYER_TYPES:
+		var d: Dictionary = Sim.defs[t]
+		var b: Button = shop_btns[t]
+		UI.fill_card(b, UI.icon(t, 40), str(d.name), UI.NAME, int(d.cost), str(d.ability), UI.ABILITY)
+		b.tooltip_text = "%s\nHealth %d · Attack %d · Attack speed %.2f\nDefence %d · Magic resist %d\nMana %d · %d per second\n%s\n%s: %s" % [d.name, int(d.hp), int(d.atk), d.aspd, int(d.def), int(d.mr), int(d.mana), int(d.mgen), ("Range %.1f" % d.range) if d.range > 0.0 else "Melee", d.ability, d.ability_text]
+
+	for k in item_btns:
+		UI.fill_card(item_btns[k], UI.tex_icon(Sprites.item_tex(k), 34), str(Sim.ITEMS[k].name), UI.FG, Sim.item_cost(k), Sim.item_about(k), UI.MUTED)
+		item_btns[k].tooltip_text = "%s\n%s" % [Sim.ITEMS[k].name, Sim.item_about(k)]
+	gold = -1
+	calib = null
+	if int(day.get("gold", 0)) > 0:
+		gold = int(day.gold)
+	elif Store.get_gold(slot, key) > 0:
+		gold = Store.get_gold(slot, key)
+	else:
+		calib = Daily.Calib.new(day.enemies, slot, day.get("terrain", []))
+	refresh()
+
+
+func spent() -> int:
+	var s := 0
+	for p in st.army:
+		s += Daily.cost(p)
+	return s
+
+
+func persist() -> void:
+	if sandbox == null:
+		Store.set_day(slot, key, st)
+
+
+func refresh() -> void:
+	_render_info()
+	if gold >= 0:
+		while spent() > gold and not st.army.is_empty():
+			st.army.pop_back()
+			pick = -1
+	board.gold_text = "Scouting..." if gold < 0 else "%d gold left of %d" % [gold - spent(), gold]
+	att_lbl.text = str(st.attempts)
+	best_lbl.text = ("%.2fs" % st.best) if st.won else "none"
+	start_btn.disabled = gold < 0 or (phase == "setup" and st.army.is_empty())
+	if phase == "battle":
+		start_btn.text = "SKIP TO END"
+	elif phase == "done":
+		start_btn.text = "PLAY AGAIN" if sim != null and sim.result == "win" else "RETRY"
+	else:
+		start_btn.text = "START BATTLE"
+	clear_btn.disabled = phase != "setup" or st.army.is_empty()
+	for t in shop_btns:
+		shop_btns[t].button_pressed = t == sel and sel_item == ""
+	for k in item_btns:
+		item_btns[k].button_pressed = k == sel_item
+	var a = st.army[pick] if phase == "setup" and pick >= 0 else null
+	if a == null:
+		var ready := _merge_ready()
+		if ready != "":
+			act_lbl.text = "Three %ss ready to merge. Click one of them, then press Merge." % str(Sim.defs[ready].name).to_lower()
+			act_lbl.add_theme_color_override("font_color", UI.GOLD)
+		else:
+			act_lbl.text = "Drag a unit to move it. Click one to merge, split or inspect it. Right click sells."
+			act_lbl.add_theme_color_override("font_color", UI.MUTED)
+		_pulse(false)
+		merge_btn.disabled = true
+		split_btn.disabled = true
+		sell_btn.disabled = true
+	else:
+		act_lbl.text = "%s%s selected. Click an empty blue square to move it." % ["2-star " if int(a.s) == 2 else "", Sim.defs[a.t].name]
+		var same := 0
+		for p in st.army:
+			if p.t == a.t and int(p.s) != 2:
+				same += 1
+		merge_btn.disabled = int(a.s) == 2 or same < 3
+		act_lbl.add_theme_color_override("font_color", UI.MUTED)
+		_pulse(not merge_btn.disabled)
+		split_btn.disabled = int(a.s) != 2 or Daily.free_cells(st.army, Daily.blocked_cells(day.get("terrain", []))).size() < 2
+		sell_btn.disabled = false
+	if sel_item != "":
+		act_lbl.text = "%s picked. Click one of your units to give it to them, or a unit that already has one to take it back." % str(Sim.ITEMS[sel_item].name)
+		act_lbl.add_theme_color_override("font_color", UI.GOLD)
+	if _msg != "":
+		act_lbl.text = _msg
+		act_lbl.add_theme_color_override("font_color", UI.FG)
+	act_lbl.tooltip_text = act_lbl.text
+	if st.won:
+		book.standings = _standings_text()
+	else:
+		book.standings = _standings_text()
+	if phase == "setup":
+		board.hints = []
+		for p in st.army:
+			if int(p.s) != 2 and _ones(str(p.t)) >= 3:
+				board.hints.append(Vector2i(int(p.c), int(p.r)))
+		board.show_setup(st.army, day.enemies, Vector2i(int(a.c), int(a.r)) if a != null else Vector2i(-1, -1), day.get("terrain", []))
+
+
+func _info_star(s: int) -> void:
+	if info.is_empty():
+		return
+	info.star = s
+	_render_info()
+
+
+func _num(v: float) -> String:
+	return str(int(round(v))) if is_equal_approx(v, round(v)) else ("%.2f" % v).rstrip("0")
+
+
+## The panel under the board: every stat and the ability of the selected unit, at 1 star or 2 stars.
+## It is always there (showing the shop pick when nothing is selected) so the board never jumps.
+func _render_info() -> void:
+	if info.is_empty():
+		info = {"t": sel, "star": 1, "foe": false}
+	var t: String = info.t
+	var d: Dictionary = Sim.defs[t]
+	var star: int = info.star
+	var m := 3.0 if star == 2 else 1.0
+	info_icon.texture = Sprites.tex(t)
+	info_icon.modulate = Sprites.tint_of(t)
+	var carried := ""
+	if not info.foe and pick >= 0 and pick < st.army.size():
+		carried = str(st.army[pick].get("i", ""))
+	info_name.text = str(d.name) + ((" · " + str(d.element)) if d.has("element") else "") + ("  (enemy)" if info.foe else "") + (("\n+ " + str(Sim.ITEMS[carried].name)) if Sim.ITEMS.has(carried) else "")
+	info_name.add_theme_color_override("font_color", UI.FOE if info.foe else UI.NAME)
+	info_tab1.visible = not info.foe
+	info_tab2.visible = not info.foe
+	info_tab1.button_pressed = star == 1
+	info_tab2.button_pressed = star == 2
+	UI.clear(info_stats)
+	# Every stat comes from the unit's own 1-star or 2-star numbers. On the 2-star tab, whatever differs
+	# from the 1-star version is picked out.
+	var rows: Array = []
+	for pair in [["Health", "hp"], ["Attack", "atk"], ["Atk speed", "aspd"], ["Defence", "def"], ["Magic res", "mr"], ["Mana", "mana"], ["Mana / sec", "mgen"], ["Range", "range"], ["Move", "speed"]]:
+		var val2 := Sim.star_stat(t, pair[1], star)
+		rows.append([pair[0], val2, not is_equal_approx(val2, Sim.star_stat(t, pair[1], 1))])
+	if not info.foe:
+		rows.append(["Cost", float(d.cost) * m, true])
+	for row in rows:
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_theme_constant_override("separation", 0)
+		v.add_child(UI.label(str(row[0]).to_upper(), 10, UI.MUTED))
+		var val: float = row[1]
+		var txt := "Melee" if row[0] == "Range" and val <= 0.0 else _num(val)
+		# Cost is always gold; the stats a 2-star triples are picked out in blue.
+		v.add_child(UI.label(txt, 16, UI.GOLD if row[0] == "Cost" else (UI.ALLY if star == 2 and row[2] else UI.FG)))
+		info_stats.add_child(v)
+	info_ab_icon.texture = Sprites.ability_tex(t)
+	info_ab_lbl.text = "%s: %s" % [d.ability, Sim.ability_desc(t, m)]
+	info_ab_lbl.tooltip_text = info_ab_lbl.text
+
+
+func _ones(t: String) -> int:
+	var n := 0
+	for p in st.army:
+		if p.t == t and int(p.s) != 2:
+			n += 1
+	return n
+
+
+func _merge_ready() -> String:
+	for t in Sim.PLAYER_TYPES:
+		if _ones(t) >= 3:
+			return t
+	return ""
+
+
+## The merge button breathes while a merge is on offer.
+func _pulse(on: bool) -> void:
+	if on == (_pulse_tw != null):
+		return
+	if _pulse_tw != null:
+		_pulse_tw.kill()
+		_pulse_tw = null
+	merge_btn.scale = Vector2.ONE
+	if on:
+		merge_btn.pivot_offset = merge_btn.size / 2.0
+		_pulse_tw = create_tween().set_loops()
+		_pulse_tw.tween_property(merge_btn, "scale", Vector2(1.08, 1.08), 0.45).set_trans(Tween.TRANS_SINE)
+		_pulse_tw.tween_property(merge_btn, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+
+
+func _terrain_at(c: int, r: int) -> String:
+	for t in day.get("terrain", []):
+		if int(t.c) == c and int(t.r) == r:
+			return str(t.k)
+	return ""
+
+
+func _unit_at(c: int, r: int) -> int:
+	for i in st.army.size():
+		if int(st.army[i].c) == c and int(st.army[i].r) == r:
+			return i
+	return -1
+
+
+func _on_cell(c: int, r: int) -> void:
+	if phase != "setup" or gold < 0:
+		return
+	var tk := _terrain_at(c, r)
+	if tk != "" and (c >= Sim.ZONE or Sim.TERRAIN[tk].move):
+		say("%s: %s" % [Sim.TERRAIN[tk].name, Sim.TERRAIN[tk].about])
+		refresh()
+		return
+	if c >= Sim.ZONE:
+		pick = -1
+		info = {}
+		for e in day.enemies:
+			if int(floor(e.x)) == c and int(floor(e.y)) == r:
+				info = {"t": str(e.t), "star": 1, "foe": true}
+		say("" if not info.is_empty() else "Place units in the blue zone on the left.")
+		refresh()
+		return
+	var i := _unit_at(c, r)
+	say("")
+	if sel_item != "":
+		var iname := str(Sim.ITEMS[sel_item].name)
+		if i < 0:
+			say("Click one of your units to give it the %s." % iname.to_lower())
+		else:
+			var u: Dictionary = st.army[i]
+			var cur := str(u.get("i", ""))
+			if cur == sel_item:
+				u["i"] = ""
+				say("%s taken back." % iname)
+			else:
+				var delta := Sim.item_cost(sel_item) - Sim.item_cost(cur)
+				if spent() + delta > gold:
+					say("Not enough gold for the %s." % iname.to_lower())
+				else:
+					u["i"] = sel_item
+					sel_item = ""
+		persist()
+		refresh()
+		return
+	if i >= 0:
+		pick = -1 if pick == i else i
+	elif pick >= 0:
+		st.army[pick].c = c
+		st.army[pick].r = r
+		pick = -1
+	elif spent() + int(Sim.defs[sel].cost) > gold:
+		say("Not enough gold for the %s. Right click a unit to sell it." % str(Sim.defs[sel].name).to_lower())
+	else:
+		st.army.append({"t": sel, "c": c, "r": r, "s": 1})
+	info = {"t": str(st.army[pick].t), "star": int(st.army[pick].s), "foe": false} if pick >= 0 else {}
+	persist()
+	refresh()
+
+
+## A unit was dragged from one square and dropped on another: move it, or swap with whoever is there.
+func _on_drag(c0: int, r0: int, c1: int, r1: int) -> void:
+	if phase != "setup":
+		return
+	var i := _unit_at(c0, r0)
+	if i < 0:
+		refresh()
+		return
+	var tk := _terrain_at(c1, r1)
+	if c1 >= Sim.ZONE:
+		say("Units stay in the blue zone on the left.")
+	elif tk != "" and Sim.TERRAIN[tk].move:
+		say("Nothing can stand on %s." % str(Sim.TERRAIN[tk].name).to_lower())
+	else:
+		var j := _unit_at(c1, r1)
+		if j >= 0:
+			st.army[j].c = c0
+			st.army[j].r = r0
+		st.army[i].c = c1
+		st.army[i].r = r1
+		say("")
+	pick = -1
+	info = {}
+	persist()
+	refresh()
+
+
+func _on_right(c: int, r: int) -> void:
+	if phase != "setup":
+		return
+	var i := _unit_at(c, r)
+	if i < 0:
+		return
+	st.army.remove_at(i)
+	pick = -1
+	info = {}
+	say("")
+	persist()
+	refresh()
+
+
+func _act(what: String) -> void:
+	if phase != "setup" or pick < 0:
+		return
+	var nm := str(Sim.defs[st.army[pick].t].name).to_lower()
+	say("")
+	match what:
+		"merge":
+			if Daily.merge_at(st.army, pick):
+				say("Merged into a 2-star %s with triple health and attack." % nm)
+		"split":
+			if Daily.split_at(st.army, pick, Daily.blocked_cells(day.get("terrain", []))):
+				say("Split back into three.")
+		"sell":
+			st.army.remove_at(pick)
+	pick = -1
+	info = {}
+	persist()
+	refresh()
+
+
+func _on_shop(t: String) -> void:
+	sel = t
+	sel_item = ""
+	pick = -1
+	info = {"t": t, "star": 1, "foe": false}
+	refresh()
+
+
+func _on_item(k: String) -> void:
+	sel_item = "" if sel_item == k else k
+	pick = -1
+	info = {}
+	say("")
+	refresh()
+
+
+## Everything needed to replay this exact board somewhere else: tools/replay.gd reads this text.
+func debug_json() -> String:
+	return JSON.stringify({
+		"game": "warbandle", "v": Sim.VERSION, "date": date, "slot": slot,
+		"mode": "test" if sandbox != null else ("challenge" if challenge != null else "daily"),
+		"gold": gold, "attempts": st.attempts, "last": last,
+		"day": {"name": day.name, "enemies": day.enemies, "terrain": day.get("terrain", []), "gold": int(day.get("gold", 0))},
+		"army": st.army, "units": Store.shared("units"), "effects": Store.shared("effects"),
+	})
+
+
+func _on_debug() -> void:
+	var text := debug_json()
+	DisplayServer.clipboard_set(text)
+	dbg_text.text = text
+	dbg.popup_centered()
+
+
+func _on_clear() -> void:
+	st.army = []
+	pick = -1
+	info = {}
+	persist()
+	refresh()
+
+
+func _on_speed() -> void:
+	speed = 2.0 if speed == 1.0 else (4.0 if speed == 2.0 else 1.0)
+	speed_btn.text = "Speed %dx" % int(speed)
+
+
+func _on_start() -> void:
+	if phase == "done":
+		_again()
+		return
+	if phase == "battle":
+		sim.run()
+		board.consume(false)
+		board.sync(true)
+		_finish()
+		return
+	if phase != "setup" or st.army.is_empty() or gold < 0:
+		return
+	st.attempts += 1
+	pick = -1
+	info = {}
+	persist()
+	say("")
+	sim = Sim.make(st.army, day.enemies, true, day.get("terrain", []))
+	phase = "battle"
+	acc = 0.0
+	board.show_battle(sim)
+	refresh()
+
+
+func _process(delta: float) -> void:
+	if calib != null:
+		calib.advance(8)
+		if calib.done:
+			gold = calib.gold
+			if sandbox == null:
+				Store.set_gold(slot, key, gold)
+			calib = null
+			refresh()
+	if phase != "battle":
+		return
+	acc += minf(delta, 0.1) * speed
+	while acc >= Sim.DT and sim.result == "":
+		sim.step()
+		acc -= Sim.DT
+	board.consume(true)
+	board.sync()
+	if sim.result != "":
+		_finish()
+
+
+func _finish() -> void:
+	phase = "done"
+	last = {"result": sim.result, "time": sim.time(), "enemies_left": sim.foes_left}
+	var t := sim.time()
+	if sim.result == "win":
+		var first: bool = not st.won
+		var faster: bool = first or t < st.best
+		if first:
+			st.won = true
+			st.win_attempts = st.attempts
+		if faster:
+			st.best = t
+		res_title.text = "Victory"
+		res_title.add_theme_color_override("font_color", UI.WIN)
+		if first:
+			res_text.text = "Cleared in %.2fs on attempt %d." % [t, st.attempts]
+		elif faster:
+			res_text.text = "Cleared in %.2fs. A new best." % t
+		else:
+			res_text.text = "Cleared in %.2fs. Your best is still %.2fs." % [t, st.best]
+		res_again.text = "Go for a faster clear"
+		# No accounts: a name typed here is all the leaderboard needs. It is remembered for next time.
+		name_row.visible = sandbox == null
+		name_note.visible = sandbox == null
+		if sandbox == null:
+			name_in.text = Store.player_name()
+			if name_in.text != "":
+				# A returning player is posted straight away: no box, just the confirmation.
+				Store.post_score(slot, key, name_in.text, st.win_attempts, st.best)
+				name_row.hide()
+				name_change.show()
+				name_note.text = "Submitted as %s" % name_in.text
+			else:
+				name_change.hide()
+				name_note.text = "Enter a name to put this clear on the leaderboard."
+		else:
+			name_change.hide()
+	else:
+		res_title.text = "Out of time" if sim.result == "timeout" else "Defeated"
+		res_title.add_theme_color_override("font_color", UI.FOE)
+		res_text.text = "%d %s still standing%s." % [sim.foes_left, "enemy was" if sim.foes_left == 1 else "enemies were", " after 45 seconds" if sim.result == "timeout" else ""]
+		res_again.text = "Retry"
+		name_row.hide()
+		name_note.hide()
+		name_change.hide()
+	persist()
+	result.show()
+	refresh()
+
+
+## Only letters and digits get into the name box.
+func _name_typed(t: String) -> void:
+	var clean := Store.clean_name(t)
+	if clean != t:
+		name_in.text = clean
+		name_in.caret_column = clean.length()
+
+
+func _post_name() -> void:
+	var n := Store.clean_name(name_in.text)
+	if n == "":
+		name_note.text = "Type a name first: letters and numbers only."
+		return
+	var old := Store.player_name()
+	if old != "" and old != n:
+		Store.drop_score(slot, key, old)
+	Store.set_player_name(n)
+	Store.post_score(slot, key, n, st.win_attempts, st.best)
+	name_row.hide()
+	name_change.show()
+	name_note.text = "Submitted"
+	book.standings = _standings_text()
+
+
+func _standings_text() -> String:
+	var lines: Array = []
+	var rows := Store.scores(slot, key) if sandbox == null else []
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		lines.append("%d. %s   %d %s   %.2fs" % [i + 1, r.name, r.a, "try" if r.a == 1 else "tries", r.t])
+	if lines.is_empty():
+		lines.append("Nobody has posted a clear of this board yet.")
+	if st.won and Store.player_name() == "":
+		lines.append("You cleared it on attempt %d, best %.2fs. Enter a name after a win to post it." % [st.win_attempts, st.best])
+	lines.append("")
+	lines.append("For now this board only holds clears made on this device. Sharing it between players needs the score server.")
+	return "\n".join(lines)
+
+
+func _again() -> void:
+	phase = "setup"
+	sim = null
+	result.hide()
+	refresh()
+
+
+func start_test(scn: Dictionary) -> void:
+	sandbox = scn
+	boot()
+
+
+func start_challenge(ch: Dictionary) -> void:
+	sandbox = null
+	challenge = ch
+	boot()
+
+
+func _leave_mode() -> void:
+	if sandbox != null:
+		test_ended.emit()
+	elif challenge != null:
+		challenge = null
+		boot()
+
+
+func end_test() -> void:
+	if sandbox != null:
+		sandbox = null
+		boot()
+
+
+## Used by the --demo flag: place a small army and start, so a screenshot shows a live battle.
+func demo() -> void:
+	while calib != null and not calib.done:
+		calib.advance(1000)
+	_process(0.0)
+	var order := ["tank", "archer", "mage", "fighter", "archer", "fighter"]
+	var cells := [[3, 2], [1, 1], [0, 3], [3, 4], [1, 4], [2, 3]]
+	for i in order.size():
+		if spent() + int(Sim.defs[order[i]].cost) <= gold:
+			st.army.append({"t": order[i], "c": cells[i][0], "r": cells[i][1], "s": 1})
+	if st.army.size() > 2:
+		st.army[0]["i"] = "health"
+		st.army[2]["i"] = "fire"
+		st.army[1]["i"] = "ice"
+	refresh()
+	_on_start()
+
+
+## Used by the --merge flag: three archers placed and one selected, to show the merge prompt.
+func demo_merge() -> void:
+	while calib != null and not calib.done:
+		calib.advance(1000)
+	_process(0.0)
+	st.army = [{"t": "archer", "c": 1, "r": 1, "s": 1}, {"t": "archer", "c": 1, "r": 2, "s": 1}, {"t": "archer", "c": 1, "r": 3, "s": 1}, {"t": "tank", "c": 3, "r": 5, "s": 1, "i": "health"}, {"t": "fighter", "c": 2, "r": 0, "s": 2, "i": "fire"}]
+	pick = 1
+	info = {"t": "archer", "star": 2, "foe": false}
+	refresh()
+
+
+## Used by the --terrain flag: a test scenario with all three terrain kinds, then a battle.
+func demo_terrain() -> void:
+	start_test({"name": "Terrain test", "blurb": "A wall, a chasm and a magic barrier between the lines.", "gold": 22,
+		"enemies": [{"t": "slinger", "x": 8.5, "y": 0.5}, {"t": "slinger", "x": 8.5, "y": 2.5}, {"t": "slinger", "x": 8.5, "y": 4.5}, {"t": "goblin", "x": 6.5, "y": 1.5}, {"t": "goblin", "x": 6.5, "y": 3.5}, {"t": "brute", "x": 7.5, "y": 2.5}],
+		"terrain": [{"k": "wall", "c": 4, "r": 1}, {"k": "wall", "c": 4, "r": 2}, {"k": "chasm", "c": 5, "r": 3}, {"k": "chasm", "c": 5, "r": 4}, {"k": "barrier", "c": 4, "r": 4}, {"k": "barrier", "c": 4, "r": 5}]})
+	demo()

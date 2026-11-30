@@ -1,0 +1,435 @@
+class_name Board
+extends Control
+## The battlefield. Draws the grid, owns the unit views, turns sim events into tweens and effects.
+
+## The grid does not fill the whole board: a strip is left above it for health bars and stars on the
+## top row, and a deeper one below it for the item carried by a unit on the bottom row.
+const PAD_T := 0.3
+const PAD_B := 0.85
+const ASPECT := float(Sim.COLS) / (Sim.ROWS + PAD_T + PAD_B)
+
+signal cell_clicked(c: int, r: int)
+signal cell_right_clicked(c: int, r: int)
+signal cell_dragged(c0: int, r0: int, c1: int, r1: int)
+
+var cell := 48.0
+var editor := false
+var pick := Vector2i(-1, -1)
+## Squares holding units that could be merged right now.
+var hints: Array = []
+## Shown on the battlefield while placing units; fades out when the fight starts.
+var gold_text := "":
+	set(v):
+		gold_text = v
+		_sync_gold()
+var _gold: Label
+## Dragging a unit while placing: where the press began, the view being carried, the square under the pointer.
+var _setup_views := {}
+var _press := Vector2i(-1, -1)
+var _press_pos := Vector2.ZERO
+var _dragging := false
+var _drag_view: UnitView = null
+var _hover := Vector2i(-1, -1)
+var _gold_tw: Tween = null
+var sim: Sim = null
+var _views: Array = []
+var _layer: Node2D
+var _fx: Array = []
+var _army: Array = []
+var _enemies: Array = []
+var _terrain: Array = []
+var _pops := 0
+
+
+func _ready() -> void:
+	clip_contents = true
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_layer = Node2D.new()
+	add_child(_layer)
+	_gold = Label.new()
+	_gold.z_index = 50
+	_gold.position = Vector2(10, 10)
+	_gold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gold.add_theme_font_size_override("font_size", 18)
+	_gold.add_theme_color_override("font_color", Color("f4c64b"))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.07, 0.11, 0.86)
+	sb.set_corner_radius_all(8)
+	sb.border_width_left = 5
+	sb.border_color = Color("f4c64b")
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	_gold.add_theme_stylebox_override("normal", sb)
+	add_child(_gold)
+	_gold.hide()
+	resized.connect(_relayout)
+	_relayout()
+
+
+func _relayout() -> void:
+	if size.x <= 0.0:
+		return
+	cell = size.x / Sim.COLS
+	_layer.position = Vector2(0, PAD_T * cell)
+	_sync_gold()
+	if sim != null:
+		for v: UnitView in _views:
+			v.resize(cell)
+		sync(true)
+	else:
+		_rebuild()
+
+
+func _sync_gold() -> void:
+	if _gold == null:
+		return
+	_gold.text = gold_text
+	_gold.reset_size()
+	# The badge sits in the strip under the grid, on the enemy side, where it covers no square and no item.
+	_gold.position = Vector2(size.x - _gold.size.x - 8.0, (PAD_T + Sim.ROWS) * cell + (PAD_B * cell - _gold.size.y) / 2.0)
+	if sim == null and not editor and gold_text != "":
+		if _gold_tw != null:
+			_gold_tw.kill()
+			_gold_tw = null
+		_gold.modulate.a = 1.0
+		_gold.show()
+	elif _gold.visible and _gold_tw == null:
+		_gold_tw = _gold.create_tween()
+		_gold_tw.tween_property(_gold, "modulate:a", 0.0, 0.3)
+		_gold_tw.tween_callback(_gold.hide)
+
+
+func _clear() -> void:
+	for c in _layer.get_children():
+		_layer.remove_child(c)
+		c.queue_free()
+	_views = []
+	_fx = []
+	_setup_views = {}
+	_dragging = false
+	_drag_view = null
+
+
+func _mk(type: String, team: int, star: int, x: float, y: float, show_bars: bool) -> UnitView:
+	var v := UnitView.new()
+	_layer.add_child(v)
+	v.setup(type, team, star, cell, show_bars)
+	v.position = Vector2(x, y) * cell
+	v.z_index = int(y * 10.0)
+	return v
+
+
+func show_setup(army: Array, enemies: Array, picked: Vector2i, terrain: Array = []) -> void:
+	sim = null
+	_terrain = terrain
+	_army = army
+	_enemies = enemies
+	pick = picked
+	_sync_gold()
+	_rebuild()
+
+
+func _rebuild() -> void:
+	_clear()
+	for p in _army:
+		var pv := _mk(str(p.t), 0, int(p.get("s", 1)), float(p.c) + 0.5, float(p.r) + 0.5, false)
+		pv.item = str(p.get("i", ""))
+		_setup_views[Vector2i(int(p.c), int(p.r))] = pv
+	for e in _enemies:
+		_mk(str(e.t), 1, 1, float(e.x), float(e.y), false)
+	queue_redraw()
+
+
+func show_battle(s: Sim) -> void:
+	_clear()
+	sim = s
+	pick = Vector2i(-1, -1)
+	_sync_gold()
+	for u: Sim.U in s.units:
+		var bv := _mk(u.type, u.team, u.star, u.x, u.y, true)
+		bv.item = u.item
+		_views.append(bv)
+	sync()
+
+
+func sync(snap: bool = false) -> void:
+	if sim == null:
+		return
+	for u: Sim.U in sim.units:
+		var v: UnitView = _views[u.id]
+		if u.hp > 0.0:
+			var np := Vector2(u.x, u.y) * cell
+			# Walking is read from the sim, not from pixel movement: the sim steps 20 times a second
+			# while the screen redraws more often, so most frames show no movement at all.
+			v.set_moving(sim.tick - u.walk <= 2)
+			v.face(u.face_left)
+			v.position = np if snap else v.position.lerp(np, 0.45)
+			v.z_index = int(u.y * 10.0)
+			v.mana = u.mana / u.maxmana if u.maxmana > 0.0 else 0.0
+			v.shield = u.shield / u.mhp if sim.tick < u.shield_t else 0.0
+			if u.fuse_t >= 0:
+				# A lit bomber shows its fuse burning down in place of a mana bar.
+				v.mana = clampf(1.0 - float(u.fuse_t - sim.tick) * Sim.DT / maxf(0.05, u.fuse), 0.0, 1.0)
+			var f := u.hp / u.mhp
+			if f > v.hp:
+				v.hp = f
+				if v.hp_lag < f:
+					v.hp_lag = f
+			elif f < v.hp - 0.0005:
+				# Burn drains health without a hit event, so the bar follows the sim here.
+				v.hp = f
+				v.hp_lag = maxf(f, v.hp_lag - 0.01)
+			v.set_burning(sim.tick < u.burn_t and u.burn_since >= 0)
+			v.set_chilled(sim.tick < u.chill_t)
+			if u.item == "mana":
+				v.item_state = 1 if sim.tick < u.boost_t else 2
+			elif u.item == "health":
+				v.item_state = 0 if not u.item_used else (1 if sim.tick < u.regen_t else 2)
+			v.queue_redraw()
+	queue_redraw()
+
+
+## Play back what the sim just did. Pass animate=false when skipping ahead.
+func consume(animate: bool) -> void:
+	if sim == null:
+		return
+	if animate:
+		for e in sim.events:
+			match e.e:
+				"hit":
+					var u: Sim.U = sim.units[e.id]
+					var v: UnitView = _views[e.id]
+					v.hit(Vector2(-1, 0) if u.team == 0 else Vector2(1, 0))
+					v.set_hp(maxf(0.0, u.hp / u.mhp))
+					if e.amt >= 1.0:
+						_pop(str(int(round(e.amt))), v.position + Vector2(0, -cell * 0.5), Color("c9b6ff") if e.magic else Color("ece6d8"), 12)
+				"item":
+					_spawn_fx("heal", _views[e.id].position, cell * 2.4)
+				"fuse":
+					var fz: UnitView = _views[e.id]
+					fz.cast_flash()
+					fz._play("attack")
+					_pop("!", fz.position + Vector2(0, -cell * 0.9), Color("ff5a4a"), 22)
+				"die":
+					_views[e.id].die()
+					_spawn_fx("dead", _views[e.id].position, cell * 1.7)
+				"atk":
+					var a: UnitView = _views[e.id]
+					var dir: Vector2 = Vector2(e.tx, e.ty) * cell - a.position
+					a.lunge(dir.normalized())
+				"cast":
+					var c: UnitView = _views[e.id]
+					c.cast_flash()
+					c.show_ability()
+					if e.r > 0.0:
+						_fx.append({"p": c.position, "r": float(e.r), "t": 0.0, "col": Color("f4c64b")})
+						_spawn_fx("dust", c.position + Vector2(0, cell * 0.25), float(e.r) * cell * 0.9, Color(1, 1, 1, 0.7))
+					if e.name == "Shield Wall" or e.name == "War Cry":
+						_spawn_fx("heal", c.position, cell * 2.6)
+				"fizz":
+					_fx.append({"p": Vector2(e.x, e.y) * cell, "r": 0.35, "t": 0.0, "col": Color("c9b6ff")})
+					_spawn_fx("dust", Vector2(e.x, e.y) * cell, cell * 0.7)
+				"boom":
+					var el := int(e.get("elem", 0))
+					var ring := Color("ff9a3c")
+					var tint := Color.WHITE
+					if el == 2:
+						ring = Color("7fd8ff")
+						tint = Color(0.55, 0.85, 1.0)
+					elif el == 0 and e.get("magic", false):
+						ring = Color("b98cff")
+						tint = Color(0.75, 0.55, 1.0)
+					_fx.append({"p": Vector2(e.x, e.y) * cell, "r": float(e.r), "t": 0.0, "col": ring})
+					_spawn_fx("explosion", Vector2(e.x, e.y) * cell, float(e.r) * cell * 3.6, tint)
+	else:
+		for u: Sim.U in sim.units:
+			var v: UnitView = _views[u.id]
+			if u.hp <= 0.0:
+				v.hide()
+			else:
+				v.hp = u.hp / u.mhp
+				v.hp_lag = v.hp
+	sim.events.clear()
+
+
+## Play a one-shot sprite effect (explosion, dust, death skull, heal glow) at a point on the board.
+func _spawn_fx(anim: String, at: Vector2, px: float, tint: Color = Color.WHITE) -> void:
+	if not Sprites.fx_ok(anim):
+		# That effect sheet is not installed: a plain expanding ring stands in.
+		_fx.append({"p": at, "r": px / cell * 0.3, "t": 0.0, "col": Color("ece6d8") if tint == Color.WHITE else tint})
+		return
+	var a := AnimatedSprite2D.new()
+	a.modulate = tint
+	a.sprite_frames = Sprites.fx_frames()
+	a.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var fw: float = Sprites.FX[anim][1]
+	a.scale = Vector2(px / fw, px / fw)
+	a.position = at
+	a.z_index = 80
+	_layer.add_child(a)
+	a.animation_finished.connect(a.queue_free)
+	a.play(anim)
+
+
+func _pop(text: String, at: Vector2, col: Color, font_size: int) -> void:
+	if _pops >= 40:
+		return
+	_pops += 1
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color("14121c"))
+	l.add_theme_constant_override("outline_size", 4)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.z_index = 100
+	add_child(l)
+	l.position = at - Vector2(l.get_minimum_size().x / 2.0, -PAD_T * cell)
+	var tw := l.create_tween().set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y - cell * 0.6, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.7).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(func():
+		_pops -= 1
+		l.queue_free())
+
+
+func _process(delta: float) -> void:
+	if _fx.is_empty():
+		return
+	var keep: Array = []
+	for f in _fx:
+		f.t += delta
+		if f.t < 0.4:
+			keep.append(f)
+	_fx = keep
+	queue_redraw()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("2c3a22"))
+	# Everything below is drawn in grid space, shifted down past the top strip.
+	draw_set_transform(Vector2(0, PAD_T * cell), 0.0, Vector2.ONE)
+	for c in Sim.COLS:
+		for r in Sim.ROWS:
+			if Sprites.grass() != null:
+				draw_texture_rect(Sprites.grass(), Rect2(c * cell, r * cell, cell + 1, cell + 1), false)
+			else:
+				draw_rect(Rect2(c * cell, r * cell, cell + 1, cell + 1), Color("6f9a45"))
+			if (c + r) % 2 == 1:
+				draw_rect(Rect2(c * cell, r * cell, cell + 1, cell + 1), Color(0, 0, 0, 0.09))
+	for t in _terrain:
+		var rc := Rect2(int(t.c) * cell, int(t.r) * cell, cell, cell)
+		match str(t.k):
+			"chasm":
+				draw_rect(rc, Color("3f9a9b"))
+				draw_rect(rc.grow(-cell * 0.12), Color("47abaa"))
+				draw_line(rc.position + Vector2(cell * 0.2, cell * 0.35), rc.position + Vector2(cell * 0.5, cell * 0.35), Color(1, 1, 1, 0.45), 2.0)
+				draw_line(rc.position + Vector2(cell * 0.45, cell * 0.65), rc.position + Vector2(cell * 0.8, cell * 0.65), Color(1, 1, 1, 0.45), 2.0)
+				draw_rect(rc, Color(0.92, 0.98, 0.95, 0.75), false, 2.0)
+			"barrier":
+				draw_rect(rc.grow(-3), Color(0.55, 0.42, 0.95, 0.3))
+				draw_line(rc.position + Vector2(cell * 0.5, 5), rc.position + Vector2(cell - 5, cell * 0.5), Color(0.85, 0.78, 1.0, 0.55), 2.0)
+				draw_line(rc.position + Vector2(cell - 5, cell * 0.5), rc.position + Vector2(cell * 0.5, cell - 5), Color(0.85, 0.78, 1.0, 0.55), 2.0)
+				draw_line(rc.position + Vector2(cell * 0.5, cell - 5), rc.position + Vector2(5, cell * 0.5), Color(0.85, 0.78, 1.0, 0.55), 2.0)
+				draw_line(rc.position + Vector2(5, cell * 0.5), rc.position + Vector2(cell * 0.5, 5), Color(0.85, 0.78, 1.0, 0.55), 2.0)
+				draw_rect(rc.grow(-3), Color(0.8, 0.72, 1.0, 0.95), false, 2.0)
+			"wall":
+				draw_rect(rc, Color(0, 0, 0, 0.18))
+				var rock := Sprites.rock(int(t.c) + int(t.r) * 3)
+				if rock != null:
+					draw_texture_rect(rock, rc.grow(cell * 0.12), false)
+				else:
+					var mid := rc.get_center()
+					draw_circle(mid + Vector2(-cell * 0.14, cell * 0.1), cell * 0.3, Color("6d6a72"))
+					draw_circle(mid + Vector2(cell * 0.16, cell * 0.14), cell * 0.24, Color("7d7a83"))
+					draw_circle(mid + Vector2(0, -cell * 0.1), cell * 0.27, Color("8f8c96"))
+					draw_circle(mid + Vector2(-cell * 0.06, -cell * 0.17), cell * 0.1, Color("aeabb5"))
+	var h := cell * Sim.ROWS
+	if sim == null:
+		draw_rect(Rect2(0, 0, Sim.ZONE * cell, h), Color(0.34, 0.78, 0.95, 0.13))
+		draw_dashed_line(Vector2(Sim.ZONE * cell, 0), Vector2(Sim.ZONE * cell, h), Color(0.34, 0.78, 0.95, 0.7), 2.0, 8.0)
+		if editor:
+			draw_string(ThemeDB.fallback_font, Vector2(0, h / 2.0), "PLAYER ZONE", HORIZONTAL_ALIGNMENT_CENTER, Sim.ZONE * cell, 14, Color(0.34, 0.78, 0.95, 0.85))
+		for hc in hints:
+			draw_rect(Rect2(hc.x * cell + 4, hc.y * cell + 4, cell - 8, cell - 8), Color(0.96, 0.78, 0.3, 0.6), false, 2.0)
+		if _dragging and _inside(_hover):
+			# Green where the unit may be dropped, red where it may not.
+			draw_rect(Rect2(_hover.x * cell + 2, _hover.y * cell + 2, cell - 4, cell - 4), Color("8fd65a") if _hover.x < Sim.ZONE else Color("ef5d7c"), false, 3.0)
+		if pick.x >= 0:
+			draw_rect(Rect2(pick.x * cell + 2, pick.y * cell + 2, cell - 4, cell - 4), Color("f4c64b"), false, 3.0)
+		return
+	for u: Sim.U in sim.units:
+		if u.hp > 0.0 and u.fuse_t >= 0:
+			var burn := clampf(1.0 - float(u.fuse_t - sim.tick) * Sim.DT / maxf(0.05, u.fuse), 0.0, 1.0)
+			var at := Vector2(u.x, u.y) * cell
+			draw_circle(at, u.blast * cell, Color(1.0, 0.25, 0.2, 0.08 + 0.2 * burn))
+			draw_arc(at, u.blast * cell, 0.0, TAU, 48, Color(1.0, 0.35, 0.25, 0.5 + 0.5 * burn), 2.0)
+	for f in _fx:
+		var k: float = f.t / 0.4
+		draw_circle(f.p, f.r * cell * (0.4 + 0.6 * k), Color(f.col, 0.45 * (1.0 - k)))
+	for p: Sim.Shot in sim.shots:
+		var z := 8.0 if p.aoe > 0.0 else 5.0
+		# Fire is orange, ice is pale blue, arcane is violet.
+		var col := Color("ff6a2a") if p.elem == 1 else (Color("7fd8ff") if p.elem == 2 else (Color("b98cff") if p.magic else (Color("cfcabb") if p.team == 1 else Color("f4c64b"))))
+		if p.team == 0 and not p.magic and p.aoe <= 0.0 and Sprites.arrow() != null:
+			var k := cell / 60.0
+			draw_set_transform(Vector2(p.x, p.y + PAD_T) * cell, atan2(p.ty - p.y, p.tx - p.x), Vector2(k, k))
+			draw_texture(Sprites.arrow(), Vector2(-32, -32), Color(1.0, 0.45, 0.22) if p.elem == 1 else (Color(0.55, 0.85, 1.0) if p.elem == 2 else Color.WHITE))
+			draw_set_transform(Vector2(0, PAD_T * cell), 0.0, Vector2.ONE)
+		elif p.team == 1 and not p.magic and p.aoe <= 0.0 and Sprites.dynamite() != null:
+			var k2 := cell / 70.0
+			draw_set_transform(Vector2(p.x, p.y + PAD_T) * cell, sim.tick * 0.45, Vector2(k2, k2))
+			draw_texture(Sprites.dynamite(), Vector2(-32, -32))
+			draw_set_transform(Vector2(0, PAD_T * cell), 0.0, Vector2.ONE)
+		else:
+			draw_rect(Rect2(p.x * cell - z / 2.0, p.y * cell - z / 2.0, z, z), col)
+	draw_string(ThemeDB.fallback_font, Vector2(0, 22), "%.2fs" % sim.time(), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 10, 16, Color("ece6d8"))
+
+
+func _cell_at(pos: Vector2) -> Vector2i:
+	return Vector2i(int(floor(pos.x / cell)), int(floor((pos.y - PAD_T * cell) / cell)))
+
+
+func _inside(p: Vector2i) -> bool:
+	return p.x >= 0 and p.x < Sim.COLS and p.y >= 0 and p.y < Sim.ROWS
+
+
+## A press and release on the same square is a click. Pressing one of your own units while placing
+## and moving the pointer picks it up; letting go over another square drops it there.
+func _gui_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton:
+		var p := _cell_at(ev.position)
+		if ev.button_index == MOUSE_BUTTON_RIGHT:
+			if ev.pressed and _inside(p):
+				cell_right_clicked.emit(p.x, p.y)
+			return
+		if ev.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if ev.pressed:
+			if _inside(p):
+				_press = p
+				_press_pos = ev.position
+				_dragging = false
+				_drag_view = _setup_views.get(p) if sim == null and not editor else null
+		elif _press.x >= 0:
+			var from := _press
+			_press = Vector2i(-1, -1)
+			if _dragging:
+				_dragging = false
+				_drag_view = null
+				if _inside(p) and p != from:
+					cell_dragged.emit(from.x, from.y, p.x, p.y)
+				else:
+					_rebuild()
+			elif p == from:
+				cell_clicked.emit(p.x, p.y)
+	elif ev is InputEventMouseMotion and _press.x >= 0 and _drag_view != null:
+		if not _dragging and ev.position.distance_to(_press_pos) > 8.0:
+			_dragging = true
+			_drag_view.z_index = 300
+		if _dragging:
+			_drag_view.position = ev.position - Vector2(0, PAD_T * cell)
+			_hover = _cell_at(ev.position)
+			queue_redraw()
