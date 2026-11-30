@@ -182,7 +182,7 @@ static func rock(i: int) -> Texture2D:
 
 
 static func _pixels(rows: Array) -> Texture2D:
-	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for y in 8:
 		var row: String = rows[y]
