@@ -93,12 +93,16 @@ build of the game and no deploy.
 
 Response 200: `{"day": {"name": "...", "blurb": "...", "gold": 10, "enemies": [{"t": "goblin",
 "x": 5.5, "y": 2.5}], "terrain": [{"k": "wall", "c": 4, "r": 2}]}}`, the stored JSON as it is.
-No row: 404 `{"error": "none"}`, and the game falls back to the days in its own files or to
-generating one. May be cached for a minute.
+No row, or a stored row that cannot be read: 404 `{"error": "none"}`, and the game falls back to
+the days in its own files or to generating one. Bad parameters: 400 `{"error": "date"}` or
+`{"error": "rules"}`. Only the 200 may be cached (one minute); 404 and 400 are `no-store`.
 
 There is no endpoint that writes days. They are loaded by the site owner's own tooling:
 `tools/days_sql.py` in the game repo prints `INSERT OR REPLACE` statements for the table below,
 and the site runs them against its database (for example `wrangler d1 execute --remote --file`).
+The site's loader checks the file before running anything: every line must be a `-- ` comment or
+exactly the statement shape `days_sql.py` prints, one per line. If that output format ever
+changes, even in spacing or column order, the site's check has to change with it.
 The nightly job on the owner's machine does this for the coming days.
 
 ## GET /api/warbandle/admin/whoami
