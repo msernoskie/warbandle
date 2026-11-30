@@ -88,12 +88,12 @@ func _ready() -> void:
 	holder.clip_contents = true
 	add_child(holder)
 	spine = Button.new()
-	spine.text = "H\nE\nL\nP"
+	spine.text = "h\ne\nl\np"
 	spine.tooltip_text = "Open the help book: units, abilities, stats, enemies, terrain and how to play."
-	# A solid arrow under the word. The open book shows the same arrow hollow, with a chevron in front.
+	# A solid arrow to the right of the word, level with its middle. The open book shows the same arrow hollow, with a chevron in front.
 	spine.draw.connect(func():
-		var m := Vector2(spine.size.x / 2.0, spine.size.y / 2.0 + 78.0)
-		spine.draw_colored_polygon(_arrow(m), Color("f4c64b") if spine.is_hovered() else Color("e3c98a")))
+		var m := Vector2(spine.size.x / 2.0 + 15.0, spine.size.y / 2.0)
+		_soft_line(spine, PackedVector2Array([m + Vector2(-3, -7), m + Vector2(3, 0), m + Vector2(-3, 7), m + Vector2(-3, -7)]), 5.0, true, Color("f4c64b") if spine.is_hovered() else Color("e3c98a")))
 	spine.flat = true
 	spine.add_theme_font_override("font", serif)
 	spine.add_theme_font_size_override("font_size", 17)
@@ -173,7 +173,7 @@ func set_collapsed(c: bool) -> void:
 	collapsed = c
 	holder.visible = not c
 	spine.visible = c
-	custom_minimum_size = Vector2(46 if c else 322, 0)
+	custom_minimum_size = Vector2(58 if c else 322, 0)
 	_leather.content_margin_left = 8.0 if c else TAB
 	queue_redraw()
 	if bool(Store.data.profile.get("book_open", false)) == c:
@@ -186,16 +186,26 @@ func _arrow(m: Vector2) -> PackedVector2Array:
 	return PackedVector2Array([m + Vector2(-7, -13), m + Vector2(7, 0), m + Vector2(-7, 13)])
 
 
+## A line with rounded corners and ends: the strokes plus a dot on every point. With fill, a closed
+## outline is filled in too, which gives a solid shape with rounded corners.
+func _soft_line(on: CanvasItem, pts: PackedVector2Array, width: float, fill: bool, col: Color) -> void:
+	if fill:
+		on.draw_colored_polygon(pts.slice(0, pts.size() - 1), col)
+	on.draw_polyline(pts, col, width, true)
+	for p in pts:
+		on.draw_circle(p, width / 2.0, col)
+
+
 ## Open, the leather strip on the left carries a hollow arrow with a chevron in front: click to close.
 func _draw() -> void:
 	if collapsed:
 		return
 	var col := Color("f4c64b") if _hot else Color("e3c98a")
-	var m := Vector2(TAB / 2.0 - 2.0, size.y / 2.0)
+	var m := Vector2(TAB / 2.0 - 4.0, size.y / 2.0)
 	var a := _arrow(m)
 	a.append(a[0])
-	draw_polyline(a, col, 2.0, true)
-	draw_polyline(PackedVector2Array([m + Vector2(4, -13), m + Vector2(18, 0), m + Vector2(4, 13)]), col, 2.0, true)
+	_soft_line(self, a, 2.5, false, col)
+	_soft_line(self, PackedVector2Array([m + Vector2(3, -13), m + Vector2(15, 0), m + Vector2(3, 13)]), 2.5, false, col)
 
 
 func _gui_input(e: InputEvent) -> void:
