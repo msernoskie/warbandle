@@ -119,20 +119,25 @@ static func gen_day(date: String, salt: int = 0) -> Dictionary:
 				_put(out, used, "goblin", 5.5 + r.randf() * 4.0, 0.5 + r.randf() * 5.0)
 			name = "Goblin horde"
 			blurb = "No plan, no formation, just a great many goblins."
-	# Half of all days also get a few squares of one kind of terrain between the two armies.
+	# Every day gets two to four squares of terrain in the two columns between the armies. Most days
+	# use one kind; about a third mix in a second. At most three squares go in one column, so there
+	# is always a way through.
 	var terrain: Array = []
-	if r.randf() < 0.5:
-		var kind_t: String = ["chasm", "barrier", "wall"][r.randi_range(0, 2)]
-		var want := r.randi_range(2, 3)
-		var tries := 0
-		while terrain.size() < want and tries < 40:
-			tries += 1
-			var c := r.randi_range(4, 5)
-			var w := r.randi_range(0, Sim.ROWS - 1)
-			if used.has(c * Sim.ROWS + w):
-				continue
-			used[c * Sim.ROWS + w] = true
-			terrain.append({"k": kind_t, "c": c, "r": w})
+	var kinds := ["chasm", "barrier", "wall"]
+	var kind_a: String = kinds[r.randi_range(0, 2)]
+	var kind_b: String = kinds[r.randi_range(0, 2)] if r.randf() < 0.35 else kind_a
+	var want := r.randi_range(2, 4)
+	var per_col := {4: 0, 5: 0}
+	var tries := 0
+	while terrain.size() < want and tries < 60:
+		tries += 1
+		var c := r.randi_range(4, 5)
+		var w := r.randi_range(0, Sim.ROWS - 1)
+		if used.has(c * Sim.ROWS + w) or per_col[c] >= 3:
+			continue
+		used[c * Sim.ROWS + w] = true
+		per_col[c] += 1
+		terrain.append({"k": kind_a if terrain.size() % 2 == 0 else kind_b, "c": c, "r": w})
 	return {"name": name, "blurb": blurb, "enemies": out, "terrain": terrain}
 
 

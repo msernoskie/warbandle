@@ -409,7 +409,7 @@ func _render() -> void:
 				var d: Dictionary = Sim.defs[t]
 				_entry(UI.icon(t, 36), str(d.name), "%s\n%s\nCasts %s." % [d.about, _stat_line(d), d.ability])
 		"terrain":
-			body.add_child(_text("About half of all days have a few squares of one kind of terrain between the two armies.", 13, FADED, true))
+			body.add_child(_text("Every generated day has a few squares of terrain between the two armies, usually of one kind.", 13, FADED, true))
 			for k in Sim.TERRAIN:
 				_entry(_swatch(Sim.TERRAIN[k].color), str(Sim.TERRAIN[k].name), str(Sim.TERRAIN[k].about))
 		"items":
