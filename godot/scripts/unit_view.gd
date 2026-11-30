@@ -31,6 +31,7 @@ var ab_a := 0.0:
 		queue_redraw()
 var _ab_tw: Tween
 var _spin := false
+var _turn: Node2D
 var _spin_r := 0.0
 var _spin_a := 0.0
 var _flame: Node2D = null
@@ -80,7 +81,10 @@ func setup(type: String, team_: int, star_: int, cell_: float, show_bars: bool) 
 		_base_tint = _tint
 		sprite.modulate = _tint
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	body.add_child(sprite)
+	# The sprite sits in its own holder so the Whirlwind turn does not fight the hit and cast tweens.
+	_turn = Node2D.new()
+	body.add_child(_turn)
+	_turn.add_child(sprite)
 	resize(cell_)
 
 
@@ -134,7 +138,7 @@ func set_spinning(on: bool, reach: float) -> void:
 	_spin_a = 0.0
 	set_process(on)
 	if not on:
-		sprite.scale = _base
+		_turn.scale = Vector2.ONE
 	queue_redraw()
 
 
@@ -144,7 +148,7 @@ func _process(delta: float) -> void:
 		return
 	_spin_a += delta * 16.0
 	# Squeezing the width through zero and back reads as the body turning round.
-	sprite.scale = Vector2(_base.x * cos(_spin_a), _base.y)
+	_turn.scale = Vector2(cos(_spin_a), 1.0)
 	queue_redraw()
 
 

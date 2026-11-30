@@ -183,7 +183,8 @@ func sync(snap: bool = false) -> void:
 				v.hp_lag = maxf(f, v.hp_lag - 0.01)
 			v.set_burning(sim.tick < u.burn_t and u.burn_since >= 0)
 			v.set_chilled(sim.tick < u.chill_t)
-			v.set_spinning(sim.tick < u.whirl_t, Sim.ev("whirl", "radius") * cell)
+			# The spin stops with the battle, even if it had time left.
+			v.set_spinning(sim.tick < u.whirl_t and sim.result == "", Sim.ev("whirl", "radius") * cell)
 			if u.item == "mana":
 				v.item_state = 1 if sim.tick < u.boost_t else 2
 			elif u.item == "health":
@@ -229,8 +230,6 @@ func consume(animate: bool) -> void:
 						_spawn_fx("dust", c.position + Vector2(0, cell * 0.25), float(e.r) * cell * 0.9, Color(1, 1, 1, 0.7))
 					if e.name == "Shield Wall" or e.name == "War Cry":
 						_spawn_fx("heal", c.position, cell * 2.6)
-				"spin":
-					_views[e.id]._play("attack")
 				"fizz":
 					_fx.append({"p": Vector2(e.x, e.y) * cell, "r": 0.35, "t": 0.0, "col": Color("c9b6ff")})
 					_spawn_fx("dust", Vector2(e.x, e.y) * cell, cell * 0.7)
