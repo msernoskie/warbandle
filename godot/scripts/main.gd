@@ -81,6 +81,7 @@ func _ready() -> void:
 	v.add_child(tabs)
 	play = Play.new()
 	play.name = "Play"
+	tabs.item_rect_changed.connect(_place_corner)
 	tabs.add_child(play)
 	# The briefing (name, attempts, best clear, Start) moves from the Play tab into the header.
 	play.brief.reparent(head)

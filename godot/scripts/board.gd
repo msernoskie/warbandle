@@ -34,6 +34,7 @@ var _g_coins: Array = []
 ## The number on show while it counts toward gold_left.
 var _g_shown := 0
 var _g_count: Tween
+var _gold_host: Control
 ## Dragging a unit while placing: where the press began, the view being carried, the square under the pointer.
 var _setup_views := {}
 var _press := Vector2i(-1, -1)
@@ -143,6 +144,9 @@ func _sync_gold() -> void:
 	# With the wooden frame on, the badge moves in from the corner the frame covers.
 	var inset := 14.0 if TsUi.on() else 0.0
 	_gold.position = Vector2(8.0 + inset, (PAD_T + Sim.ROWS + PAD_B) * cell - _gold.size.y - 4.0 - inset * 0.6)
+	if _gold_host != null:
+		# In the meadow's own bottom left corner, just inside the wooden frame.
+		_gold.position = Vector2(44.0, _gold_host.size.y - _gold.size.y - 40.0)
 	if sim == null and not editor and (gold_text != "" or gold_total >= 0):
 		if _gold_tw != null:
 			_gold_tw.kill()
@@ -153,6 +157,15 @@ func _sync_gold() -> void:
 		_gold_tw = _gold.create_tween()
 		_gold_tw.tween_property(_gold, "modulate:a", 0.0, 0.3)
 		_gold_tw.tween_callback(_gold.hide)
+
+
+## Move the gold badge out of the battlefield into the space around it (the meadow), where it
+## sits in that space's bottom left corner.
+func host_gold(host: Control) -> void:
+	_gold_host = host
+	_gold.reparent(host)
+	host.resized.connect(_sync_gold)
+	_sync_gold()
 
 
 ## Run the number on show to gold_left through every value in between, each one popping in.
