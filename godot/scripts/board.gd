@@ -22,7 +22,18 @@ var gold_text := "":
 	set(v):
 		gold_text = v
 		_sync_gold()
-var _gold: Label
+## Gold left to spend and the day's total, shown as "X (coin) of Y (coin)". A total below zero
+## means the gold is not known yet, and gold_text is shown instead.
+var gold_left := 0
+var gold_total := -1
+var _gold: PanelContainer
+var _g_left: Label
+var _g_of: Label
+var _g_total: Label
+var _g_coins: Array = []
+## The number on show while it counts toward gold_left.
+var _g_shown := 0
+var _g_count: Tween
 ## Dragging a unit while placing: where the press began, the view being carried, the square under the pointer.
 var _setup_views := {}
 var _press := Vector2i(-1, -1)
@@ -48,22 +59,46 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_layer = Node2D.new()
 	add_child(_layer)
-	_gold = Label.new()
+	# The gold badge: what is left, a coin, "of", the total, a coin. With the art pack it sits on
+	# the folded paper banner in dark ink; without it, on a plain dark box in gold.
+	_gold = PanelContainer.new()
 	_gold.z_index = 50
 	_gold.position = Vector2(10, 10)
 	_gold.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_gold.add_theme_font_size_override("font_size", 18)
-	_gold.add_theme_color_override("font_color", Color("f4c64b"))
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.07, 0.11, 0.86)
-	sb.set_corner_radius_all(8)
-	sb.border_width_left = 5
-	sb.border_color = Color("f4c64b")
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 2
-	sb.content_margin_bottom = 2
-	_gold.add_theme_stylebox_override("normal", sb)
+	var paper := TsUi.on() and TsUi.tex("banner.png") != null
+	var ink := Color("3b2a1a") if paper else Color("f4c64b")
+	if paper:
+		_gold.add_theme_stylebox_override("panel", TsUi.banner())
+	else:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.08, 0.07, 0.11, 0.86)
+		sb.set_corner_radius_all(8)
+		sb.border_width_left = 5
+		sb.border_color = Color("f4c64b")
+		sb.content_margin_left = 14
+		sb.content_margin_right = 14
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 2
+		_gold.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gold.add_child(row)
+	_g_left = UI.label("", 18, ink)
+	_g_left.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_g_left.custom_minimum_size = Vector2(22, 0)
+	_g_of = UI.label("", 14, ink)
+	_g_total = UI.label("", 18, ink)
+	row.add_child(_g_left)
+	for l in [_g_of, _g_total]:
+		var coin := UI.tex_icon(TsUi.tex("coin.png"), 20) if TsUi.tex("coin.png") != null else null
+		if coin != null:
+			_g_coins.append(coin)
+			row.add_child(coin)
+		row.add_child(l)
+	# The last coin follows the total.
+	if _g_coins.size() == 2:
+		row.move_child(_g_coins[1], row.get_child_count() - 1)
 	add_child(_gold)
 	_gold.hide()
 	resized.connect(_relayout)
@@ -87,14 +122,24 @@ func _relayout() -> void:
 func _sync_gold() -> void:
 	if _gold == null:
 		return
-	_gold.text = gold_text
+	var known := gold_total >= 0
+	for coin in _g_coins:
+		coin.visible = known
+	_g_total.visible = known
+	_g_left.visible = known
+	if known:
+		_g_of.text = " of " if not _g_coins.is_empty() else " gold left of "
+		_g_total.text = str(gold_total)
+		_count_gold()
+	else:
+		_g_of.text = gold_text
 	_gold.reset_size()
 	# The badge sits in the strip under the grid, on the enemy side, where it covers no square and no item.
 	# Bottom left, low in the strip so an item hanging under a bottom-row unit stays clear of it.
 	# With the wooden frame on, the badge moves in from the corner the frame covers.
 	var inset := 14.0 if TsUi.on() else 0.0
 	_gold.position = Vector2(8.0 + inset, (PAD_T + Sim.ROWS + PAD_B) * cell - _gold.size.y - 4.0 - inset * 0.6)
-	if sim == null and not editor and gold_text != "":
+	if sim == null and not editor and (gold_text != "" or gold_total >= 0):
 		if _gold_tw != null:
 			_gold_tw.kill()
 			_gold_tw = null
@@ -104,6 +149,30 @@ func _sync_gold() -> void:
 		_gold_tw = _gold.create_tween()
 		_gold_tw.tween_property(_gold, "modulate:a", 0.0, 0.3)
 		_gold_tw.tween_callback(_gold.hide)
+
+
+## Run the number on show to gold_left through every value in between, each one popping in.
+func _count_gold() -> void:
+	if _g_count != null:
+		_g_count.kill()
+		_g_count = null
+	if not _gold.visible or _g_shown == gold_left:
+		# Nothing to animate from (the badge was hidden) or nothing changed.
+		_g_shown = gold_left
+		_g_left.text = str(_g_shown)
+		_g_left.scale = Vector2.ONE
+		return
+	var steps := absi(gold_left - _g_shown)
+	var dir := 1 if gold_left > _g_shown else -1
+	var each := clampf(0.3 / float(steps), 0.035, 0.09)
+	_g_count = create_tween()
+	for i in steps:
+		_g_count.tween_callback(func():
+			_g_shown += dir
+			_g_left.text = str(_g_shown)
+			_g_left.pivot_offset = _g_left.size / 2.0
+			_g_left.scale = Vector2(1.45, 1.45))
+		_g_count.tween_property(_g_left, "scale", Vector2.ONE, each).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _clear() -> void:
