@@ -297,7 +297,7 @@ func _ready() -> void:
 		tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ih.add_child(tb)
 	info_stats = HBoxContainer.new()
-	info_stats.add_theme_constant_override("separation", 14)
+	info_stats.add_theme_constant_override("separation", 4 if TsUi.on() else 14)
 	ip[1].add_child(info_stats)
 
 	barracks.add_child(UI.label("UNITS", 11, UI.MUTED))
@@ -569,25 +569,56 @@ func _render_info() -> void:
 		rows.append([pair[0], val2, not is_equal_approx(val2, Sim.star_stat(t, pair[1], 1)), pair[1]])
 	if not info.foe:
 		rows.append(["Cost", float(d.cost) * m, true, "cost"])
+	# With the art pack each stat sits on a slip of pale paper in dark ink.
+	var paper := TsUi.on() and TsUi.tex("paper.png") != null
 	for row in rows:
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_theme_constant_override("separation", 0)
-		v.add_child(UI.label(str(row[0]).to_upper(), 10, UI.MUTED))
+		v.add_theme_constant_override("separation", -2 if paper else 0)
+		# The stat's name is what explains it: hovering it asks "What is X?" and clicking opens the
+		# help book at that stat. A small info mark at its top right shows that it can be asked.
+		var key: String = row[3]
+		var cap := HBoxContainer.new()
+		cap.add_theme_constant_override("separation", 2)
+		cap.alignment = BoxContainer.ALIGNMENT_CENTER if paper else BoxContainer.ALIGNMENT_BEGIN
+		cap.mouse_filter = Control.MOUSE_FILTER_STOP
+		cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		cap.tooltip_text = "What is %s?" % str(row[0]).to_lower()
+		cap.gui_input.connect(func(e: InputEvent):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				book.open_stat(key))
+		var cl := UI.label(str(row[0]).to_upper(), 10, Color("7d6848") if paper else UI.MUTED)
+		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cap.add_child(cl)
+		if TsUi.tex("info.png") != null:
+			var mark := UI.tex_icon(TsUi.tex("info.png"), 11)
+			mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cap.add_child(mark)
+		v.add_child(cap)
 		var val: float = row[1]
 		var txt := "Melee" if row[0] == "Range" and val <= 0.0 else _num(val)
 		# Cost is always gold; the stats a 2-star triples are picked out in blue.
-		var num := UI.label(txt, 16, UI.GOLD if row[0] == "Cost" else (UI.ALLY if star == 2 and row[2] else UI.FG))
-		# Clicking a number opens the help book at that stat.
-		var key: String = row[3]
-		num.mouse_filter = Control.MOUSE_FILTER_STOP
-		num.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		num.tooltip_text = "What is %s?" % str(row[0]).to_lower()
-		num.gui_input.connect(func(e: InputEvent):
-			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-				book.open_stat(key))
+		var col := UI.GOLD if row[0] == "Cost" else (UI.ALLY if star == 2 and row[2] else UI.FG)
+		if paper:
+			col = Color("a06a08") if row[0] == "Cost" else (Color("1c6ea6") if star == 2 and row[2] else Color("3b2a1a"))
+		var num := UI.label(txt, 16, col)
+		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if paper else HORIZONTAL_ALIGNMENT_LEFT
 		v.add_child(num)
-		info_stats.add_child(v)
+		if paper:
+			var slip := PanelContainer.new()
+			var sb := TsUi.slip()
+			sb.content_margin_left = 6.0
+			sb.content_margin_right = 6.0
+			sb.content_margin_top = 3.0
+			sb.content_margin_bottom = 4.0
+			slip.add_theme_stylebox_override("panel", sb)
+			slip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slip.add_child(v)
+			info_stats.add_child(slip)
+		else:
+			info_stats.add_child(v)
 	info_ab_icon.texture = Sprites.ability_tex(t)
 	var plain := "%s: %s" % [d.ability, Sim.ability_desc(t, m)]
 	info_ab_lbl.tooltip_text = plain
