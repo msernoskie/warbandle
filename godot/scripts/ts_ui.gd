@@ -238,3 +238,14 @@ static func bar_frame(slot_h: float) -> Array:
 		var k := slot_h / 20.0
 		_boxes[key] = [box("bar_big.png", 0, 0, 0, 0, Rect2i(), false, k), 15.0 * k, 11.0 * k, 51.0 * k]
 	return _boxes[key]
+
+
+## The thin bar's frame, for mana, sized so its slot is slot_h pixels tall. Returns the same four
+## values as bar_frame.
+static func thin_frame(slot_h: float) -> Array:
+	var key := "thin|%s" % slot_h
+	if not _boxes.has(key):
+		# In the sheet the frame is 19 pixels tall with a 6 pixel slot 8 pixels down, 10 in from the side.
+		var k := slot_h / 6.0
+		_boxes[key] = [box("bar_small.png", 0, 0, 0, 0, Rect2i(), false, k), 8.0 * k, 10.0 * k, 19.0 * k]
+	return _boxes[key]
