@@ -186,6 +186,35 @@ static func tex_icon(tex: Texture2D, px: int) -> TextureRect:
 	return t
 
 
+## The coin from the art pack, sized to sit beside a number of the given font size with its bottom
+## edge on the text's baseline (the bottom of the digits), or null without the art. It goes in an
+## HBoxContainer next to the label.
+static func coin(font_size: int) -> Control:
+	var tex := TsUi.tex("coin.png")
+	if tex == null:
+		return null
+	var px := float(font_size) * 1.1
+	var font := ThemeDB.fallback_font
+	# A label is as tall as the font's ascent plus descent; the digits stand on the line between.
+	var line := font.get_height(font_size)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(px, line)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var t := TextureRect.new()
+	t.texture = tex
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The drawing stops at row 56 of its 64 pixel square, so the picture is placed with that lower
+	# edge, not the square's, on the baseline (a touch under it, where the digits' outline ends).
+	t.size = Vector2(px, px) * (64.0 / 52.0)
+	t.position = Vector2((px - t.size.x) / 2.0, font.get_ascent(font_size) - t.size.y * (56.0 / 64.0) + float(font_size) * 0.1)
+	holder.add_child(t)
+	return holder
+
+
 ## Lay out a shop card inside a button: picture, a name, its gold cost in gold, and a second line.
 ## A plain button has one text colour, so the card is built from labels the click passes through.
 static func fill_card(b: Button, pic: Control, title: String, title_col: Color, cost: int, sub: String, sub_col: Color) -> void:
@@ -217,7 +246,7 @@ static func fill_card(b: Button, pic: Control, title: String, title_col: Color, 
 	top.add_child(nl)
 	if TsUi.tex("coin.png") != null:
 		top.add_child(label(str(cost), 14, GOLD))
-		top.add_child(tex_icon(TsUi.tex("coin.png"), 18))
+		top.add_child(coin(14))
 		top.add_theme_constant_override("separation", 2)
 	else:
 		top.add_child(label("%d gold" % cost, 14, GOLD))
