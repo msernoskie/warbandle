@@ -105,8 +105,16 @@ func _ready() -> void:
 	var bv := VBoxContainer.new()
 	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brief.add_child(bv)
-	eyebrow = UI.label("TODAY'S ENEMY", 11, UI.MUTED)
+	eyebrow = UI.label("TODAY'S BATTLE", 11, UI.MUTED)
 	name_lbl = UI.label("", 22, UI.FOE)
+	if TsUi.on():
+		# The day's name sits on the red ribbon from the art pack.
+		name_lbl.add_theme_stylebox_override("normal", TsUi.ribbon(1, 0.7))
+		name_lbl.add_theme_font_size_override("font_size", 18)
+		name_lbl.add_theme_color_override("font_color", Color("fff3e0"))
+		name_lbl.add_theme_color_override("font_outline_color", Color("3a1420"))
+		name_lbl.add_theme_constant_override("outline_size", 5)
+		name_lbl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	blurb_lbl = UI.label("", 14, UI.MUTED, true)
 	bv.add_child(eyebrow)
 	bv.add_child(name_lbl)
@@ -115,9 +123,9 @@ func _ready() -> void:
 	blurb_lbl.hide()
 	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
 	best_lbl = _stat(brief, "BEST CLEAR", UI.FG)
-	start_btn = UI.button("START BATTLE", _on_start)
+	start_btn = UI.button("START", _on_start)
 	start_btn.custom_minimum_size = Vector2(250, 52)
-	UI.style(start_btn, UI.GOLD, Color("221a05"), 24)
+	UI.sword(start_btn, 22)
 	brief.add_child(start_btn)
 
 	var arc := AspectRatioContainer.new()
@@ -148,6 +156,10 @@ func _ready() -> void:
 	res_text = UI.label("", 15)
 	res_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	res_again = UI.button("", _again)
+	if TsUi.on():
+		UI.sword(res_again, 16)
+		res_again.custom_minimum_size.x = 240
+		res_again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rp[1].add_child(res_title)
 	rp[1].add_child(res_text)
 	name_note = UI.label("", 13, UI.MUTED)
@@ -368,7 +380,7 @@ func boot() -> void:
 		test_lbl.text = "An earlier day. Attempts and best time are kept for this board."
 		test_btn.text = "Back to today's battle"
 	else:
-		eyebrow.text = "TODAY'S ENEMY"
+		eyebrow.text = "TODAY'S BATTLE"
 	name_lbl.text = str(day.name)
 	blurb_lbl.text = str(day.blurb)
 	say("")
@@ -422,7 +434,7 @@ func refresh() -> void:
 	elif phase == "done":
 		start_btn.text = "PLAY AGAIN" if sim != null and sim.result == "win" else "RETRY"
 	else:
-		start_btn.text = "START BATTLE"
+		start_btn.text = "START"
 	clear_btn.disabled = phase != "setup" or st.army.is_empty()
 	for t in shop_btns:
 		shop_btns[t].button_pressed = t == sel and sel_item == ""
