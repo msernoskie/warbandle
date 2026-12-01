@@ -39,7 +39,8 @@ class CalIcon extends Control:
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 8)
+	# The arrows sit close against the date; Today stands a little apart.
+	add_theme_constant_override("separation", 2)
 	prev_btn = UI.button("<", func(): _pick(Daily.add_days(date, -1)))
 	prev_btn.tooltip_text = "The day before"
 	add_child(prev_btn)
@@ -53,6 +54,9 @@ func _init() -> void:
 	next_btn = UI.button(">", func(): _pick(Daily.add_days(date, 1)))
 	next_btn.tooltip_text = "The day after"
 	add_child(next_btn)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(6, 0)
+	add_child(gap)
 	today_btn = UI.button("Today", func(): _pick(Daily.today()))
 	add_child(today_btn)
 	_build_cal()
@@ -69,7 +73,9 @@ static func clamp_date(d: String) -> String:
 func set_date(d: String) -> void:
 	var today := Daily.today()
 	date = clamp_date(d)
-	date_btn.text = "      Day %d · %s" % [Daily.day_no(date), Daily.nice(date)]
+	# "Tue, Dec 1": the weekday, then the date.
+	var parts := Daily.nice(date).split(" ", false, 1)
+	date_btn.text = "      %s, %s" % [parts[0], parts[1]]
 	prev_btn.disabled = date <= Daily.LAUNCH
 	next_btn.disabled = date >= today
 	today_btn.disabled = date == today

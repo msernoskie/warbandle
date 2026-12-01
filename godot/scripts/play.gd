@@ -120,7 +120,9 @@ func _ready() -> void:
 		name_lbl.add_theme_color_override("font_color", Color("fff3e0"))
 		name_lbl.add_theme_color_override("font_outline_color", Color("3a1420"))
 		name_lbl.add_theme_constant_override("outline_size", 5)
-		name_lbl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		# In the header the name stands in the middle of its space, its heading centred above it.
+		name_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		eyebrow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	blurb_lbl = UI.label("", 14, UI.MUTED, true)
 	bv.add_child(eyebrow)
 	bv.add_child(name_lbl)
@@ -130,9 +132,10 @@ func _ready() -> void:
 	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
 	best_lbl = _stat(brief, "BEST CLEAR", UI.FG)
 	start_btn = UI.button("Start", _on_start)
-	start_btn.custom_minimum_size = Vector2(200, 52)
+	start_btn.custom_minimum_size = Vector2(250, 52)
 	start_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UI.sword(start_btn, 20)
+	# The one button that starts everything: a big sword with big lettering.
+	UI.sword(start_btn, 30, 0.64, 10.0)
 	brief.add_child(start_btn)
 
 	var arc := AspectRatioContainer.new()

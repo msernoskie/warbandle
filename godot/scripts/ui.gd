@@ -97,12 +97,17 @@ static func tray() -> Array:
 
 ## The main action of a screen as the art pack's sword: hilt on the left, the words on the blade.
 ## Without the art it is the plain gold button.
-static func sword(b: Button, font_size: int) -> void:
+## spill lets the drawing stand that many pixels above and below the button's own box, so a big
+## sword does not make its row taller.
+static func sword(b: Button, font_size: int, scale := 0.5, spill := 0.0) -> void:
 	if not TsUi.on() or TsUi.tex("swords.png") == null:
 		style(b, GOLD, Color("221a05"), font_size)
 		return
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		b.add_theme_stylebox_override(st, TsUi.sword("pressed" if st == "hover_pressed" else st))
+		var sb := TsUi.sword("pressed" if st == "hover_pressed" else st, 0, scale)
+		sb.expand_margin_top = spill
+		sb.expand_margin_bottom = spill
+		b.add_theme_stylebox_override(st, sb)
 	# The words on the blade are lettered like every other button: light, with a dark edge.
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(c, Color("fbf7ea"))
@@ -110,7 +115,7 @@ static func sword(b: Button, font_size: int) -> void:
 	b.add_theme_color_override("font_outline_color", Color("1d2b3a"))
 	b.add_theme_constant_override("outline_size", 5)
 	b.add_theme_font_size_override("font_size", font_size)
-	b.custom_minimum_size.y = 64
+	b.custom_minimum_size.y = 128.0 * scale - spill * 2.0
 
 
 ## Dress a toggle button as a shop card. Without the art it stays an ordinary button.

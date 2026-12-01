@@ -52,7 +52,7 @@ func _ready() -> void:
 		play.show_day(d)
 		tabs.current_tab = 0)
 	head.add_child(day_pick)
-	day_pick.date_btn.custom_minimum_size.x = 185
+	day_pick.date_btn.custom_minimum_size.x = 150
 	# The header is as tall as the briefing; everything else keeps its own height in the middle.
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for c in day_pick.get_children():
