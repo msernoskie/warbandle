@@ -261,3 +261,14 @@ static func banner(scale := 0.36) -> StyleBoxTexture:
 	sb.content_margin_top = 68.0 * scale * 0.42
 	sb.content_margin_bottom = 111.0 * scale * 0.62
 	return sb
+
+
+## A slip of the pale paper, for a small figure with a caption (attempts, best clear).
+static func slip() -> StyleBoxTexture:
+	# The whole of each torn-edged piece at half size: cutting the pieces down left seams.
+	var sb := box("paper.png", 0, 0, 0, 0, Rect2i(), true, 0.5)
+	sb.content_margin_left = 14.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 5.0
+	sb.content_margin_bottom = 6.0
+	return sb
