@@ -69,6 +69,32 @@ static func _dress(t: Theme) -> void:
 	t.set_stylebox("panel", "PanelContainer", TsUi.panel())
 
 
+## A section heading. With the art pack it is lettered on a small pointed ribbon (row picks the
+## colour: 0 blue, 1 red, 2 yellow, 3 purple, 4 black); without it, small muted capitals.
+static func heading(text: String, row := 0) -> Label:
+	var l := label(text, 11, MUTED)
+	if TsUi.on() and TsUi.tex("ribbons_small.png") != null:
+		l.add_theme_stylebox_override("normal", TsUi.tag(row))
+		l.add_theme_color_override("font_color", Color("fbf7ea"))
+		l.add_theme_color_override("font_outline_color", Color("1d2b3a"))
+		l.add_theme_constant_override("outline_size", 4)
+		l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	return l
+
+
+## A box that holds one group of things together: the wooden tray with the art pack, otherwise
+## nothing but the stack itself. Returns [the node to add to the layout, the stack to fill].
+static func tray() -> Array:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	if not TsUi.on() or TsUi.tex("wood.png") == null:
+		return [v, v]
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", TsUi.tray())
+	p.add_child(v)
+	return [p, v]
+
+
 ## The main action of a screen as the art pack's sword: hilt on the left, the words on the blade.
 ## Without the art it is the plain gold button.
 static func sword(b: Button, font_size: int) -> void:
@@ -254,7 +280,7 @@ static func fill_card(b: Button, pic: Control, title: String, title_col: Color, 
 		top.add_child(label("%d gold" % cost, 14, GOLD))
 	# The second line may wrap to two lines on a tall card; anything longer is trimmed.
 	# On the art pack's slate cards the soft lavender is too faint, so the second line is paler.
-	var sl := label(sub, 12, Color("e2def0") if TsUi.on() and sub_col == MUTED else sub_col)
+	var sl := label(sub, 11 if TsUi.on() else 12, Color("e2def0") if TsUi.on() and sub_col == MUTED else sub_col)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sl.max_lines_visible = 2
 	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

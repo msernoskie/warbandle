@@ -105,7 +105,7 @@ func _ready() -> void:
 	var bv := VBoxContainer.new()
 	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brief.add_child(bv)
-	eyebrow = UI.label("TODAY'S BATTLE", 11, UI.MUTED)
+	eyebrow = UI.heading("TODAY'S BATTLE", 0)
 	name_lbl = UI.label("", 22, UI.FOE)
 	if TsUi.on():
 		# The day's name sits on the red ribbon from the art pack.
@@ -236,7 +236,7 @@ func _ready() -> void:
 	act_lbl = UI.label("", 13, UI.MUTED, true)
 	# The hint keeps a fixed two-line box. Longer text is trimmed with an ellipsis (the full text is in
 	# the tooltip) so a changing message never resizes the row and with it the battlefield.
-	act_lbl.custom_minimum_size = Vector2(0, 52)
+	act_lbl.custom_minimum_size = Vector2(0, 30)
 	act_lbl.max_lines_visible = 3
 	act_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	act_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -316,17 +316,20 @@ func _ready() -> void:
 	info_stats.add_theme_constant_override("separation", 2 if TsUi.on() else 14)
 	ip[1].add_child(info_stats)
 
-	barracks.add_child(UI.label("UNITS", 11, UI.MUTED))
+	# Units and items each sit in their own tray, under their own heading, so the two read apart.
+	var unit_tray := UI.tray()
+	barracks.add_child(unit_tray[0])
+	unit_tray[1].add_child(UI.heading("UNITS", 0))
 	var shop := VBoxContainer.new()
-	shop.add_theme_constant_override("separation", 6)
-	barracks.add_child(shop)
+	shop.add_theme_constant_override("separation", 4 if TsUi.on() else 6)
+	unit_tray[1].add_child(shop)
 	for t in Sim.PLAYER_TYPES:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.icon = Sprites.tex(t)
 		b.expand_icon = true
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		b.custom_minimum_size = Vector2(0, 60 if TsUi.on() else 56)
+		b.custom_minimum_size = Vector2(0, 58 if TsUi.on() else 56)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(_on_shop.bind(t))
@@ -334,17 +337,19 @@ func _ready() -> void:
 		shop.add_child(b)
 		shop_btns[t] = b
 
-	barracks.add_child(UI.label("ITEMS", 11, UI.MUTED))
+	var item_tray := UI.tray()
+	barracks.add_child(item_tray[0])
+	item_tray[1].add_child(UI.heading("ITEMS", 2))
 	var items := VBoxContainer.new()
-	items.add_theme_constant_override("separation", 6)
-	barracks.add_child(items)
+	items.add_theme_constant_override("separation", 4 if TsUi.on() else 6)
+	item_tray[1].add_child(items)
 	for k in Sim.ITEMS:
 		var ib := Button.new()
 		ib.toggle_mode = true
 		ib.icon = Sprites.item_tex(k)
 		ib.expand_icon = true
 		ib.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		ib.custom_minimum_size = Vector2(0, 80 if TsUi.on() else 62)
+		ib.custom_minimum_size = Vector2(0, 72 if TsUi.on() else 62)
 		ib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ib.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		ib.clip_text = true
