@@ -67,6 +67,11 @@ for i in 1 2 3 4; do
 done
 
 take "$FREE" "$F/Terrain/Tileset/Water Foam.png" "water_foam.png"
+for i in 1 2 3 4; do
+	take "$FREE" "$F/Terrain/Decorations/Bushes/Bushe$i.png" "deco/bush$i.png"
+	take "$FREE" "$F/Terrain/Resources/Wood/Trees/Tree$i.png" "deco/tree$i.png"
+done
+take "$FREE" "$F/Terrain/Resources/Wood/Trees/Stump 1.png" "deco/stump.png"
 U="$F/UI Elements/UI Elements"
 take "$FREE" "$U/Buttons/BigBlueButton_Regular.png" "ui/button_blue.png"
 take "$FREE" "$U/Buttons/BigBlueButton_Pressed.png" "ui/button_blue_pressed.png"

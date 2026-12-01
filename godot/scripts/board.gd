@@ -53,6 +53,9 @@ var _pops := 0
 
 
 var _foam_t := 0.0
+## Set when scenery is drawn behind the battlefield: the strips above and below the grid then
+## show it instead of a dark fill.
+var see_through := false
 
 func _ready() -> void:
 	clip_contents = true
@@ -452,7 +455,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("2c3a22"))
+	if not see_through:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("2c3a22"))
 	# Everything below is drawn in grid space, shifted down past the top strip.
 	draw_set_transform(Vector2(0, PAD_T * cell), 0.0, Vector2.ONE)
 	for c in Sim.COLS:
