@@ -41,6 +41,8 @@ var _terrain: Array = []
 var _pops := 0
 
 
+var _foam_t := 0.0
+
 func _ready() -> void:
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -89,7 +91,9 @@ func _sync_gold() -> void:
 	_gold.reset_size()
 	# The badge sits in the strip under the grid, on the enemy side, where it covers no square and no item.
 	# Bottom left, low in the strip so an item hanging under a bottom-row unit stays clear of it.
-	_gold.position = Vector2(8.0, (PAD_T + Sim.ROWS + PAD_B) * cell - _gold.size.y - 4.0)
+	# With the wooden frame on, the badge moves in from the corner the frame covers.
+	var inset := 14.0 if TsUi.on() else 0.0
+	_gold.position = Vector2(8.0 + inset, (PAD_T + Sim.ROWS + PAD_B) * cell - _gold.size.y - 4.0 - inset * 0.6)
 	if sim == null and not editor and gold_text != "":
 		if _gold_tw != null:
 			_gold_tw.kill()
@@ -305,7 +309,23 @@ func _pop(text: String, at: Vector2, col: Color, font_size: int) -> void:
 		l.queue_free())
 
 
+func _is_water(c: int, r: int) -> bool:
+	for t in _terrain:
+		if int(t.c) == c and int(t.r) == r and str(t.k) == "chasm":
+			return true
+	return false
+
+
 func _process(delta: float) -> void:
+	# Water foam is animated, so a board with water on it is redrawn ten times a second.
+	if Sprites.foam() != null:
+		var before := int(_foam_t * 10.0)
+		_foam_t += delta
+		if int(_foam_t * 10.0) != before:
+			for t in _terrain:
+				if str(t.k) == "chasm":
+					queue_redraw()
+					break
 	if _fx.is_empty():
 		return
 	var keep: Array = []
@@ -332,6 +352,17 @@ func _draw() -> void:
 	for t in _terrain:
 		var rc := Rect2(int(t.c) * cell, int(t.r) * cell, cell, cell)
 		match str(t.k):
+			"chasm" when Sprites.foam() != null:
+				# Water as the art pack draws it: its flat colour, with animated foam along every
+				# side that meets land. The foam sheet is drawn around a land tile, so for each
+				# neighbouring land square the part of its foam that falls on this square is used.
+				draw_rect(rc, Color("47abaa"))
+				var fx := float(int(_foam_t * 10.0) % 16) * 192.0
+				for side in [[0, -1, 64, 128], [0, 1, 64, 0], [-1, 0, 128, 64], [1, 0, 0, 64]]:
+					if not _is_water(int(t.c) + int(side[0]), int(t.r) + int(side[1])):
+						draw_texture_rect_region(Sprites.foam(), rc, Rect2(fx + float(side[2]), float(side[3]), 64, 64))
+				if not _is_water(int(t.c), int(t.r) - 1):
+					draw_rect(Rect2(rc.position, Vector2(cell, cell * 0.09)), Color(0.05, 0.2, 0.22, 0.35))
 			"chasm":
 				draw_rect(rc, Color("3f9a9b"))
 				draw_rect(rc.grow(-cell * 0.12), Color("47abaa"))

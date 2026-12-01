@@ -31,7 +31,19 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 16)
 	v.add_child(head)
-	head.add_child(UI.label("Warbandle", 24, UI.GOLD))
+	var title := UI.label("Warbandle", 24, UI.GOLD)
+	if TsUi.on():
+		# The game's name on a ribbon, and the pack's pointer for the mouse.
+		title.add_theme_stylebox_override("normal", TsUi.ribbon(0, 0.75))
+		title.add_theme_color_override("font_color", Color("fbf7ea"))
+		title.add_theme_color_override("font_outline_color", Color("1d2b3a"))
+		title.add_theme_constant_override("outline_size", 5)
+		title.add_theme_font_size_override("font_size", 20)
+		if TsUi.tex("cursor.png") != null:
+			Input.set_custom_mouse_cursor(TsUi.tex("cursor.png"), Input.CURSOR_ARROW, Vector2(19, 15))
+		if TsUi.tex("cursor_hand.png") != null:
+			Input.set_custom_mouse_cursor(TsUi.tex("cursor_hand.png"), Input.CURSOR_POINTING_HAND, Vector2(24, 14))
+	head.add_child(title)
 	# The day being played. Any day that has started can be picked and played again.
 	day_pick = DatePicker.new()
 	day_pick.picked.connect(func(d: String):

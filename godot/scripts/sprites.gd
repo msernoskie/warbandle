@@ -54,6 +54,11 @@ const SKINS := {
 	"archer_blue": {"label": "Archer (blue)", "fw": 192, "fh": 192, "px": 85.0, "icon": Rect2(48, 44, 96, 96), "anims": {"idle": ["archer_blue/Idle.png", 0, 6, 10.0, true], "walk": ["archer_blue/Run.png", 0, 4, 10.0, true], "attack": ["archer_blue/Shoot.png", 0, 8, 18.0, false]}},
 	"monk_blue": {"label": "Monk (blue)", "fw": 192, "fh": 192, "px": 80.0, "icon": Rect2(52, 52, 88, 88), "anims": {"idle": ["monk_blue/Idle.png", 0, 6, 10.0, true], "walk": ["monk_blue/Run.png", 0, 4, 10.0, true], "attack": ["monk_blue/Heal.png", 0, 11, 20.0, false]}},
 	"pawn_blue": {"label": "Knife pawn (blue)", "fw": 192, "fh": 192, "px": 78.0, "icon": Rect2(57, 55, 88, 88), "anims": {"idle": ["pawn_blue/Idle.png", 0, 8, 10.0, true], "walk": ["pawn_blue/Run.png", 0, 6, 12.0, true], "attack": ["pawn_blue/Attack.png", 0, 4, 14.0, false]}},
+	"warrior_yellow": {"label": "Warrior (yellow)", "fw": 192, "fh": 192, "px": 85.0, "icon": Rect2(53, 45, 96, 96), "anims": {"idle": ["warrior_yellow/Idle.png", 0, 8, 10.0, true], "walk": ["warrior_yellow/Run.png", 0, 6, 12.0, true], "attack": ["warrior_yellow/Attack.png", 0, 4, 14.0, false]}},
+	"lancer_yellow": {"label": "Lancer (yellow)", "fw": 320, "fh": 320, "px": 92.0, "icon": Rect2(96, 98, 106, 106), "anims": {"idle": ["lancer_yellow/Idle.png", 0, 12, 10.0, true], "walk": ["lancer_yellow/Run.png", 0, 6, 12.0, true], "attack": ["lancer_yellow/Attack.png", 0, 3, 10.0, false], "cast": ["lancer_yellow/Defence.png", 0, 6, 10.0, false]}},
+	"archer_yellow": {"label": "Archer (yellow)", "fw": 192, "fh": 192, "px": 85.0, "icon": Rect2(48, 44, 96, 96), "anims": {"idle": ["archer_yellow/Idle.png", 0, 6, 10.0, true], "walk": ["archer_yellow/Run.png", 0, 4, 10.0, true], "attack": ["archer_yellow/Shoot.png", 0, 8, 18.0, false]}},
+	"monk_yellow": {"label": "Monk (yellow)", "fw": 192, "fh": 192, "px": 80.0, "icon": Rect2(52, 52, 88, 88), "anims": {"idle": ["monk_yellow/Idle.png", 0, 6, 10.0, true], "walk": ["monk_yellow/Run.png", 0, 4, 10.0, true], "attack": ["monk_yellow/Heal.png", 0, 11, 20.0, false]}},
+	"pawn_yellow": {"label": "Knife pawn (yellow)", "fw": 192, "fh": 192, "px": 78.0, "icon": Rect2(57, 55, 88, 88), "anims": {"idle": ["pawn_yellow/Idle.png", 0, 8, 10.0, true], "walk": ["pawn_yellow/Run.png", 0, 6, 12.0, true], "attack": ["pawn_yellow/Attack.png", 0, 4, 14.0, false]}},
 	"warrior_black": {"label": "Warrior (black)", "fw": 192, "fh": 192, "px": 85.0, "icon": Rect2(53, 45, 96, 96), "anims": {"idle": ["warrior_black/Idle.png", 0, 8, 10.0, true], "walk": ["warrior_black/Run.png", 0, 6, 12.0, true], "attack": ["warrior_black/Attack.png", 0, 4, 14.0, false]}},
 	"lancer_black": {"label": "Lancer (black)", "fw": 320, "fh": 320, "px": 92.0, "icon": Rect2(96, 98, 106, 106), "anims": {"idle": ["lancer_black/Idle.png", 0, 12, 10.0, true], "walk": ["lancer_black/Run.png", 0, 6, 12.0, true], "attack": ["lancer_black/Attack.png", 0, 3, 10.0, false], "cast": ["lancer_black/Defence.png", 0, 6, 10.0, false]}},
 	"archer_black": {"label": "Archer (black)", "fw": 192, "fh": 192, "px": 85.0, "icon": Rect2(48, 44, 96, 96), "anims": {"idle": ["archer_black/Idle.png", 0, 6, 10.0, true], "walk": ["archer_black/Run.png", 0, 4, 10.0, true], "attack": ["archer_black/Shoot.png", 0, 8, 18.0, false]}},
@@ -93,6 +98,17 @@ static func set_skins(o: Dictionary) -> void:
 static func skin_of(type: String) -> String:
 	var s := str(skins.get(type, ""))
 	return s if SKINS.has(s) and have(str(SKINS[s].anims.idle[0])) else ""
+
+
+## The look one unit on the board wears. The player's 2-star units wear the gold version of their
+## look when the pack has one, so a merged unit stands out at a glance.
+static func unit_skin(type: String, team: int, star: int) -> String:
+	var s := skin_of(type)
+	if team == 0 and star == 2 and s.ends_with("_blue"):
+		var y := s.trim_suffix("_blue") + "_yellow"
+		if SKINS.has(y) and have(str(SKINS[y].anims.idle[0])):
+			return y
+	return s
 
 
 ## True when an art file is installed.
@@ -173,6 +189,12 @@ static func dynamite() -> Texture2D:
 		at.region = Rect2(0, 0, 64, 64)
 		_cache["dyn"] = at
 	return _cache["dyn"]
+
+
+## The animated foam the pack draws where water meets land: 16 frames, 192 pixels each, with the
+## land tile in the middle of the frame.
+static func foam() -> Texture2D:
+	return _load("water_foam.png")
 
 
 static func grass() -> Texture2D:

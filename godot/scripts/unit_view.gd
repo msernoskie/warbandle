@@ -70,7 +70,7 @@ func setup(type: String, team_: int, star_: int, cell_: float, show_bars: bool) 
 	mana_max = Sim.star_stat(type, "mana", star_)
 	body = Node2D.new()
 	add_child(body)
-	var skin := Sprites.skin_of(type)
+	var skin := Sprites.unit_skin(type, team_, star_)
 	if skin == "":
 		var s := Sprite2D.new()
 		s.texture = Sprites.tex(type)

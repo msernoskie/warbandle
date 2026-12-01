@@ -130,6 +130,12 @@ func _ready() -> void:
 	board.cell_right_clicked.connect(_on_right)
 	board.cell_dragged.connect(_on_drag)
 	arc.add_child(board)
+	if TsUi.on():
+		# The wooden table from the art pack frames the battlefield. It only draws its border.
+		var frame := Panel.new()
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_theme_stylebox_override("panel", TsUi.wood_frame())
+		arc.add_child(frame)
 	result = CenterContainer.new()
 	# Units and effects on the board use raised draw layers; the result panel has to sit above all of them.
 	result.z_index = 300
@@ -265,10 +271,11 @@ func _ready() -> void:
 		b.icon = Sprites.tex(t)
 		b.expand_icon = true
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		b.custom_minimum_size = Vector2(0, 56)
+		b.custom_minimum_size = Vector2(0, 60 if TsUi.on() else 56)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(_on_shop.bind(t))
+		UI.card(b)
 		shop.add_child(b)
 		shop_btns[t] = b
 
@@ -282,12 +289,13 @@ func _ready() -> void:
 		ib.icon = Sprites.item_tex(k)
 		ib.expand_icon = true
 		ib.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		ib.custom_minimum_size = Vector2(0, 62)
+		ib.custom_minimum_size = Vector2(0, 70 if TsUi.on() else 62)
 		ib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ib.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		ib.clip_text = true
 		ib.add_theme_font_size_override("font_size", 13)
 		ib.pressed.connect(_on_item.bind(k))
+		UI.card(ib)
 		items.add_child(ib)
 		item_btns[k] = ib
 	# The hint lives at the foot of the barracks column, in a box of fixed height.

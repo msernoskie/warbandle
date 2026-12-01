@@ -9,7 +9,9 @@
 # https://pixelfrog-assets.itch.io/tiny-swords and pass the zip files here. With no arguments
 # the script looks in ~/Downloads. Either pack may be missing: whatever it would have supplied
 # stays as pixel art.
-#   "Tiny Swords (Free Pack).zip"   knights, effects, rocks, arrow
+#   "Tiny Swords (Free Pack).zip"   knights (blue, black, and yellow for 2-star units), effects,
+#                                   rocks, arrow, water foam, and the UI: buttons, panels,
+#                                   wooden frame, ribbons, coin, pointer
 #   "Tiny Swords.zip" (Update 010)  goblins, dynamite, death skull
 set -e
 FREE="${1:-$HOME/Downloads/Tiny Swords (Free Pack).zip}"
@@ -34,7 +36,7 @@ take() {
 [ -f "$OLD" ] || echo "skipping the older pack, no file at: $OLD"
 
 F="Tiny Swords (Free Pack)"
-for colour in Blue Black; do
+for colour in Blue Black Yellow; do
 	c=$(echo "$colour" | tr 'A-Z' 'a-z')
 	U="$F/Units/$colour Units"
 	take "$FREE" "$U/Warrior/Warrior_Idle.png" "warrior_$c/Idle.png"
@@ -62,6 +64,26 @@ take "$FREE" "$F/Particle FX/Fire_01.png" "fx/fire.png"
 for i in 1 2 3 4; do
 	take "$FREE" "$F/Terrain/Decorations/Rocks/Rock$i.png" "rocks/rock$i.png"
 done
+
+take "$FREE" "$F/Terrain/Tileset/Water Foam.png" "water_foam.png"
+U="$F/UI Elements/UI Elements"
+take "$FREE" "$U/Buttons/BigBlueButton_Regular.png" "ui/button_blue.png"
+take "$FREE" "$U/Buttons/BigBlueButton_Pressed.png" "ui/button_blue_pressed.png"
+take "$FREE" "$U/Buttons/BigRedButton_Regular.png" "ui/button_red.png"
+take "$FREE" "$U/Buttons/BigRedButton_Pressed.png" "ui/button_red_pressed.png"
+take "$FREE" "$U/Papers/RegularPaper.png" "ui/paper.png"
+take "$FREE" "$U/Papers/SpecialPaper.png" "ui/paper_special.png"
+take "$FREE" "$U/Banners/Banner.png" "ui/banner.png"
+take "$FREE" "$U/Wood Table/WoodTable.png" "ui/wood.png"
+take "$FREE" "$U/Ribbons/SmallRibbons.png" "ui/ribbons_small.png"
+take "$FREE" "$U/Ribbons/BigRibbons.png" "ui/ribbons_big.png"
+take "$FREE" "$U/Bars/BigBar_Base.png" "ui/bar_big.png"
+take "$FREE" "$U/Bars/BigBar_Fill.png" "ui/bar_big_fill.png"
+take "$FREE" "$U/Bars/SmallBar_Base.png" "ui/bar_small.png"
+take "$FREE" "$U/Bars/SmallBar_Fill.png" "ui/bar_small_fill.png"
+take "$FREE" "$U/Icons/Icon_03.png" "ui/coin.png"
+take "$FREE" "$U/Cursors/Cursor_01.png" "ui/cursor.png"
+take "$FREE" "$U/Cursors/Cursor_02.png" "ui/cursor_hand.png"
 
 G="Tiny Swords (Update 010)/Factions"
 for colour in Red Purple Yellow; do

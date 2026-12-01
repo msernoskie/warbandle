@@ -20,6 +20,7 @@ the root node, so nearly every change is a `.gd` edit.
 | `scripts/board.gd` | The battlefield: drawing, clicks and drags, battle playback from sim events. |
 | `scripts/unit_view.gd` | One unit on the board: sprite, bars, item badge, hit and death tweens. |
 | `scripts/sprites.gd` (`Sprites`) | Built-in 8x8 pixel art and the optional Tiny Swords sheets (`SKINS`, `FX`). |
+| `scripts/ts_ui.gd` (`TsUi`) | The optional Tiny Swords interface art: buttons, panels, wooden frame, ribbon, coin, pointer. `TsUi.on()` is false without it. |
 | `scripts/book.gd` | The collapsible field guide on the right. |
 | `scripts/leaderboard.gd` | The Leaderboard tab: a day's clears, with a calendar to pick the day. |
 | `scripts/date_picker.gd` | The day picker (calendar) used in the header and the Leaderboard tab. |
