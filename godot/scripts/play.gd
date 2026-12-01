@@ -151,6 +151,17 @@ func _ready() -> void:
 	arc.add_child(result)
 	var rp := UI.panel("")
 	result.add_child(rp[0])
+	if TsUi.on():
+		# The win and post-your-score overlay is the art pack's dark sheet with gold corners, with
+		# room around the words so the corner ornaments stay clear of them.
+		var sheet := TsUi.panel()
+		for side in ["left", "right"]:
+			sheet.set("content_margin_" + side, 30.0)
+		sheet.content_margin_top = 24.0
+		sheet.content_margin_bottom = 26.0
+		rp[0].add_theme_stylebox_override("panel", sheet)
+		rp[0].custom_minimum_size = Vector2(420, 0)
+		rp[1].add_theme_constant_override("separation", 12)
 	res_title = UI.label("", 30, UI.WIN)
 	res_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	res_text = UI.label("", 15)
@@ -166,8 +177,24 @@ func _ready() -> void:
 	name_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rp[1].add_child(name_note)
 	name_row = HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 10)
 	rp[1].add_child(name_row)
 	name_in = LineEdit.new()
+	if TsUi.on():
+		# The name box: a dark inset with a gold line, to sit on the sheet.
+		for st in ["normal", "focus"]:
+			var box := StyleBoxFlat.new()
+			box.bg_color = Color("2b303c")
+			box.border_color = Color("f4c64b") if st == "focus" else Color("b9973f")
+			box.set_border_width_all(2)
+			box.set_corner_radius_all(4)
+			box.content_margin_left = 10
+			box.content_margin_right = 10
+			box.content_margin_top = 7
+			box.content_margin_bottom = 7
+			name_in.add_theme_stylebox_override(st, box)
+		name_in.add_theme_color_override("font_color", Color("fbf7ea"))
+		name_in.add_theme_color_override("font_placeholder_color", Color(0.75, 0.74, 0.8, 0.7))
 	name_in.placeholder_text = "Your name, letters and numbers"
 	name_in.max_length = 16
 	name_in.custom_minimum_size = Vector2(240, 0)
