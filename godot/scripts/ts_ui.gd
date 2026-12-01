@@ -135,6 +135,10 @@ static func button(state: String, red := false, pad := 12) -> StyleBoxTexture:
 static func card(state: String) -> StyleBoxTexture:
 	var sel := state == "pressed"
 	var sb := box("button_blue%s.png" % ("" if sel else "_pressed"), 16, 12, 16, 14 if not sel else 20)
+	if sel:
+		# The bright button stands on a lip the quiet one does not have. The lip hangs below the
+		# card's own box, so the face, and the words on it, stay exactly where they were.
+		sb.expand_margin_bottom = 6.0
 	if state == "hover":
 		sb.modulate_color = Color(1.15, 1.15, 1.15)
 	return sb
@@ -144,10 +148,10 @@ static func card(state: String) -> StyleBoxTexture:
 static func wood_frame() -> StyleBoxTexture:
 	var sb := wood()
 	sb.draw_center = false
-	sb.expand_margin_left = 14.0
-	sb.expand_margin_right = 14.0
-	sb.expand_margin_top = 12.0
-	sb.expand_margin_bottom = 22.0
+	sb.expand_margin_left = 18.0
+	sb.expand_margin_right = 18.0
+	sb.expand_margin_top = 14.0
+	sb.expand_margin_bottom = 24.0
 	return sb
 
 
@@ -162,14 +166,16 @@ static func panel() -> StyleBoxTexture:
 	return sb
 
 
-## The wooden table, used as the frame around the battlefield.
+## The wooden table. Its corner pieces carry the metal brackets, which are taller than the plank
+## rim, so the pieces are used whole and scaled down (cutting them to the rim sliced the brackets).
+## At WOOD scale the rim is about 9 pixels at the sides and top and 15 at the bottom.
+const WOOD := 0.42
+
+
 static func wood() -> StyleBoxTexture:
-	var sb := box("wood.png", 34, 30, 34, 44)
+	var sb := box("wood.png", 0, 0, 0, 0, Rect2i(), true, WOOD)
 	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-	for side in ["left", "right", "top"]:
-		sb.set("content_margin_" + side, 16.0)
-	sb.content_margin_bottom = 26.0
 	return sb
 
 
@@ -291,9 +297,7 @@ static func tag(row := 0, scale := 0.42) -> StyleBoxTexture:
 
 ## The wooden table filled in, as the backing that holds one group of cards together.
 static func tray() -> StyleBoxTexture:
-	var sb := box("wood.png", 34, 30, 34, 44)
-	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	var sb := wood()
 	sb.content_margin_left = 9.0
 	sb.content_margin_right = 9.0
 	sb.content_margin_top = 6.0

@@ -199,6 +199,12 @@ func set_collapsed(c: bool) -> void:
 	spine.visible = c
 	custom_minimum_size = Vector2(58 if c else 322, 0)
 	_leather.content_margin_left = 8.0 if c else TAB
+	# Closed, with the art pack, the spine is a strip of the wooden table carrying the gold arrow.
+	if TsUi.on() and TsUi.tex("wood.png") != null:
+		var wood := TsUi.tray()
+		for side in ["left", "right", "top", "bottom"]:
+			wood.set("content_margin_" + side, 4.0)
+		add_theme_stylebox_override("panel", wood if c else _leather)
 	queue_redraw()
 	if bool(Store.data.profile.get("book_open", false)) == c:
 		Store.data.profile["book_open"] = not c
