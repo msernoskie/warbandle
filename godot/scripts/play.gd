@@ -159,20 +159,42 @@ func _ready() -> void:
 
 	var arc := AspectRatioContainer.new()
 	arc.ratio = Board.ASPECT
-	arc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	arc.alignment_vertical = AspectRatioContainer.ALIGNMENT_BEGIN
-	left.add_child(arc)
+	# The battlefield's whole space: scenery behind, the battlefield itself, the wooden frame on top.
+	var field := Control.new()
+	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(field)
+	var scenery: Scenery = null
+	if TsUi.on() and Scenery.available():
+		scenery = Scenery.new()
+		scenery.set_anchors_preset(Control.PRESET_FULL_RECT)
+		field.add_child(scenery)
+	arc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	field.add_child(arc)
 	board = Board.new()
 	board.cell_clicked.connect(_on_cell)
 	board.cell_right_clicked.connect(_on_right)
 	board.cell_dragged.connect(_on_drag)
 	arc.add_child(board)
+	if scenery != null:
+		# The meadow shows through around the grid, and follows the battlefield when it resizes.
+		scenery.board = board
+		board.see_through = true
+		board.resized.connect(scenery.queue_redraw)
+		board.item_rect_changed.connect(scenery.queue_redraw)
+		field.resized.connect(scenery.queue_redraw)
 	if TsUi.on():
-		# The wooden table from the art pack frames the battlefield. It only draws its border.
+		# The wooden table from the art pack frames the battlefield and its meadow. It only draws
+		# its border.
 		var frame := Panel.new()
 		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		frame.add_theme_stylebox_override("panel", TsUi.wood_frame())
-		arc.add_child(frame)
+		var fsb := TsUi.wood_frame()
+		if scenery != null:
+			fsb.expand_margin_left = 6.0
+			fsb.expand_margin_right = 6.0
+		frame.add_theme_stylebox_override("panel", fsb)
+		frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+		(field if scenery != null else arc).add_child(frame)
 	result = CenterContainer.new()
 	# Units and effects on the board use raised draw layers; the result panel has to sit above all of them.
 	result.z_index = 300
