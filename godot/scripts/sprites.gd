@@ -79,7 +79,9 @@ const FX := {
 	"dust": ["fx/dust.png", 64, 10, 1, 20.0],
 	"dead": ["fx/dead.png", 128, 7, 2, 13.0],
 	"heal": ["fx/heal.png", 192, 11, 1, 18.0],
-	"fire": ["fx/fire.png", 64, 8, 1, 14.0, true],
+	"fire": ["fx/fire3.png", 64, 12, 1, 14.0, true],
+	# The water splash, played slowly and on a loop around a chilled unit's feet.
+	"splash": ["fx/splash.png", 192, 9, 1, 6.0, true],
 	# The heal spiral recoloured as flame (see _flame), for the mage's Meteor.
 	"flame": ["fx/heal.png", 192, 11, 1, 16.0],
 }

@@ -92,10 +92,16 @@ func _ready() -> void:
 	holder.clip_contents = true
 	add_child(holder)
 	spine = Button.new()
-	spine.text = "h\ne\nl\np"
+	# With the art pack the spine carries only its gold arrow; without it, the word and a drawn arrow.
+	spine.text = "" if TsUi.gold_arrow() != null else "h\ne\nl\np"
 	spine.tooltip_text = "Open the help book: units, abilities, stats, enemies, terrain and how to play."
 	# A solid arrow to the right of the word, level with its middle. The open book shows the same arrow hollow, with a chevron in front.
 	spine.draw.connect(func():
+		var art := TsUi.gold_arrow()
+		if art != null:
+			var px := 34.0
+			spine.draw_texture_rect(art, Rect2(spine.size / 2.0 - Vector2(px, px) / 2.0, Vector2(px, px)), false, Color(1.25, 1.25, 1.25) if spine.is_hovered() else Color.WHITE)
+			return
 		var m := Vector2(spine.size.x / 2.0 + 15.0, spine.size.y / 2.0)
 		_soft_line(spine, PackedVector2Array([m + Vector2(-3, -7), m + Vector2(3, 0), m + Vector2(-3, 7), m + Vector2(-3, -7)]), 5.0, true, Color("f4c64b") if spine.is_hovered() else Color("e3c98a")))
 	spine.flat = true
@@ -206,6 +212,11 @@ func _draw() -> void:
 		return
 	var col := Color("f4c64b") if _hot else Color("e3c98a")
 	var m := Vector2(TAB / 2.0 - 4.0, size.y / 2.0)
+	var art := TsUi.gold_arrow()
+	if art != null:
+		# The same gold arrow as on the closed spine: here it sends the book back to the edge.
+		draw_texture_rect(art, Rect2(Vector2(TAB / 2.0 - 15.0, size.y / 2.0 - 15.0), Vector2(30, 30)), false, Color(1.25, 1.25, 1.25) if _hot else Color.WHITE)
+		return
 	var a := _arrow(m)
 	a.append(a[0])
 	_soft_line(self, a, 2.5, false, col)
