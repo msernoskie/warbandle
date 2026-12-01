@@ -246,7 +246,7 @@ func _ready() -> void:
 	act_lbl = UI.label("", 13, UI.MUTED, true)
 	# The hint keeps a fixed two-line box. Longer text is trimmed with an ellipsis (the full text is in
 	# the tooltip) so a changing message never resizes the row and with it the battlefield.
-	act_lbl.custom_minimum_size = Vector2(0, 30)
+	act_lbl.custom_minimum_size = Vector2(0, 22)
 	act_lbl.max_lines_visible = 3
 	act_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	act_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -339,7 +339,7 @@ func _ready() -> void:
 		b.icon = Sprites.tex(t)
 		b.expand_icon = true
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		b.custom_minimum_size = Vector2(0, 58 if TsUi.on() else 56)
+		b.custom_minimum_size = Vector2(0, 62 if TsUi.on() else 56)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(_on_shop.bind(t))
