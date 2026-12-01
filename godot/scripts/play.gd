@@ -450,11 +450,9 @@ func boot() -> void:
 		var d: Dictionary = Sim.defs[t]
 		var b: Button = shop_btns[t]
 		UI.fill_card(b, UI.icon(t, 40), str(d.name), UI.NAME, int(d.cost), str(d.ability), UI.ABILITY)
-		b.tooltip_text = "%s\nHealth %d · Attack %d · Attack speed %.2f\nDefence %d · Magic resist %d\nMana %d · %s\n%s\n%s: %s" % [d.name, int(d.hp), int(d.atk), d.aspd, int(d.def), int(d.mr), int(d.mana), Sim.mana_note(t), ("Range %.1f" % d.range) if d.range > 0.0 else "Melee", d.ability, d.ability_text]
 
 	for k in item_btns:
 		UI.fill_card(item_btns[k], UI.tex_icon(Sprites.item_tex(k), 34), str(Sim.ITEMS[k].name), UI.FG, Sim.item_cost(k), Sim.item_about(k), UI.MUTED)
-		item_btns[k].tooltip_text = "%s\n%s" % [Sim.ITEMS[k].name, Sim.item_about(k)]
 	gold = -1
 	calib = null
 	if int(day.get("gold", 0)) > 0:
