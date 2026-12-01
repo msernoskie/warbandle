@@ -75,7 +75,9 @@ func _call(method: HTTPClient.Method, path: String, body: String, done: Callable
 	h.accept_gzip = false
 	h.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, bytes: PackedByteArray):
 		h.queue_free()
-		var parsed = JSON.parse_string(bytes.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS else null
+		# Only JSON is parsed: an error page from a plain file server is not, and is not reported.
+		var text := bytes.get_string_from_utf8() if result == HTTPRequest.RESULT_SUCCESS else ""
+		var parsed = JSON.parse_string(text) if text.begins_with("{") else null
 		done.call(code if result == HTTPRequest.RESULT_SUCCESS else 0, parsed if parsed is Dictionary else {}))
 	var headers := PackedStringArray(["Content-Type: application/json"]) if body != "" else PackedStringArray()
 	if h.request(base + path, headers, method, body) != OK:

@@ -47,17 +47,46 @@ static func theme() -> Theme:
 			t.set_stylebox(st, kind, sb)
 	for kind in ["Button", "OptionButton"]:
 		t.set_color("font_disabled_color", kind, Color(0.48, 0.46, 0.56))
+	if TsUi.on():
+		_dress(t)
 	return t
+
+
+## With the Tiny Swords UI art installed, buttons and panels are drawn from it.
+static func _dress(t: Theme) -> void:
+	for kind in ["Button", "OptionButton"]:
+		t.set_stylebox("normal", kind, TsUi.button("normal"))
+		t.set_stylebox("hover", kind, TsUi.button("hover"))
+		t.set_stylebox("pressed", kind, TsUi.button("pressed"))
+		t.set_stylebox("hover_pressed", kind, TsUi.button("pressed"))
+		t.set_stylebox("disabled", kind, TsUi.button("disabled"))
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			t.set_color(c, kind, Color("fbf7ea"))
+		t.set_color("font_disabled_color", kind, Color(0.8, 0.8, 0.85, 0.7))
+		# A dark edge keeps light text readable on the bright button faces.
+		t.set_color("font_outline_color", kind, Color("1d2b3a"))
+		t.set_constant("outline_size", kind, 4)
+	t.set_stylebox("panel", "PanelContainer", TsUi.panel())
+
+
+## Dress a toggle button as a shop card. Without the art it stays an ordinary button.
+static func card(b: Button) -> void:
+	if not TsUi.on():
+		return
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, TsUi.card("pressed" if st == "hover_pressed" else st))
+	b.add_theme_constant_override("outline_size", 0)
 
 
 ## The same bordered look with tight padding, for small buttons such as calendar days.
 static func compact(b: Button) -> void:
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
-		var sb: StyleBoxFlat = theme().get_stylebox(st, "Button").duplicate()
+		var sb: StyleBox = theme().get_stylebox(st, "Button").duplicate()
 		sb.content_margin_left = 4
 		sb.content_margin_right = 2
+		# The drawn buttons keep room for their lip at the bottom.
 		sb.content_margin_top = 3
-		sb.content_margin_bottom = 3
+		sb.content_margin_bottom = 9 if TsUi.on() and sb is StyleBoxTexture else 3
 		b.add_theme_stylebox_override(st, sb)
 
 
@@ -93,6 +122,13 @@ static func icon(type: String, px: int) -> TextureRect:
 
 ## A solid, chunky button for the actions that matter.
 static func style(b: Button, bg: Color, fg: Color, font_size: int) -> void:
+	if TsUi.on():
+		# The drawn buttons come in two colours: red for a screen's main action, blue otherwise.
+		var red := bg.r > bg.b
+		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, TsUi.button("pressed" if st == "hover_pressed" else st, red, 18))
+		b.add_theme_font_size_override("font_size", font_size)
+		return
 	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = bg
@@ -163,7 +199,12 @@ static func fill_card(b: Button, pic: Control, title: String, title_col: Color, 
 	nl.clip_text = true
 	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nl)
-	top.add_child(label("%d gold" % cost, 14, GOLD))
+	if TsUi.tex("coin.png") != null:
+		top.add_child(label(str(cost), 14, GOLD))
+		top.add_child(tex_icon(TsUi.tex("coin.png"), 18))
+		top.add_theme_constant_override("separation", 2)
+	else:
+		top.add_child(label("%d gold" % cost, 14, GOLD))
 	# The second line may wrap to two lines on a tall card; anything longer is trimmed.
 	var sl := label(sub, 12, sub_col)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
