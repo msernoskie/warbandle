@@ -6,6 +6,7 @@ var play: Play
 var editor: ScenarioEditor
 var admin: UnitAdmin
 var challenges: Challenges
+var leaderboard: Leaderboard
 var pub_msg: Label
 var day_lbl: Label
 var next_lbl: Label
@@ -51,6 +52,9 @@ func _ready() -> void:
 	challenges.play.connect(func(ch: Dictionary):
 		play.start_challenge(ch)
 		tabs.current_tab = 0)
+	leaderboard = Leaderboard.new()
+	leaderboard.name = "Leaderboard"
+	tabs.add_child(leaderboard)
 	if Store.is_admin():
 		_add_admin()
 	elif Store.wants_admin_check():
@@ -127,6 +131,14 @@ func _ready() -> void:
 		for ch in Store.get_curated():
 			if ch.name == "Example challenge":
 				Store.del_curated(str(ch.id))
+	# Test hooks: open the Leaderboard tab, on a given day, with the calendar showing.
+	for a in OS.get_cmdline_user_args():
+		if a == "--leaderboard" or a.begins_with("--leaderboard="):
+			tabs.current_tab = leaderboard.get_index()
+			if a.contains("="):
+				leaderboard.show_date(a.get_slice("=", 1))
+		if a == "--calendar":
+			leaderboard._open_cal.call_deferred()
 	if OS.get_cmdline_user_args().has("--challenges"):
 		tabs.current_tab = challenges.get_index()
 

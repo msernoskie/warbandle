@@ -323,12 +323,7 @@ func boot() -> void:
 		# and only then one made up on the spot.
 		# The site's database comes before the days shipped in the game's own files.
 		Net.want_day(date)
-		var c = Store.get_scenario(date)
-		if c == null:
-			c = Store.server_day(date)
-		if c == null:
-			c = Store.bundled_day(date)
-		day = c if c != null else Daily.gen_day(date)
+		day = Store.day_for(date)
 	key = Daily.key_of(day)
 	if sandbox == null:
 		Net.fetch_board(slot, key)

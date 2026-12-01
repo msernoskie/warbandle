@@ -21,6 +21,7 @@ the root node, so nearly every change is a `.gd` edit.
 | `scripts/unit_view.gd` | One unit on the board: sprite, bars, item badge, hit and death tweens. |
 | `scripts/sprites.gd` (`Sprites`) | Built-in 8x8 pixel art and the optional Tiny Swords sheets (`SKINS`, `FX`). |
 | `scripts/book.gd` | The collapsible field guide on the right. |
+| `scripts/leaderboard.gd` | The Leaderboard tab: a day's clears, with a calendar to pick the day. |
 | `scripts/scenario_editor.gd`, `unit_admin.gd`, `challenges.gd` | Developer tabs and the curated challenges tab. |
 | `scripts/ui.gd` (`UI`) | Colours, the theme and small widget helpers. Use these instead of styling by hand. |
 | `tests/balance.gd` | Calibrates 14 days and checks determinism. |

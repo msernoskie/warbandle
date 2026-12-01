@@ -40,6 +40,24 @@ Response 200, at most 50 rows, ordered by attempts ascending, then time ascendin
 
 May be cached for a few seconds (`Cache-Control: public, max-age=10`).
 
+### Without `rules`
+
+The game's Leaderboard tab lets a player look back at earlier days. After a balance change this
+copy of the game can no longer work out the `rules` value an earlier day was played under, so for
+days before today it leaves `rules` out:
+
+    GET /api/warbandle/scores?board=2026-11-30
+
+The server then answers for the `rules` value that holds the most recently updated row on that
+board (`ORDER BY updated_at DESC LIMIT 1`), and says which one it was:
+
+    {"rules": "671068153", "rows": [{"name": "Tester", "attempts": 1, "time": 17.9}]}
+
+A board nobody has posted to: 200 `{"rules": "", "rows": []}`. `board` is validated as before.
+`rules` is also included in the reply when the request gave it. A site that does not offer this
+yet answers 400 `{"error": "rules"}`, and the game asks again with the `rules` value it would use
+for that date today.
+
 ## POST /api/warbandle/scores
 
 A player's clear. JSON body:

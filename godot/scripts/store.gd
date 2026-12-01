@@ -235,6 +235,17 @@ func bundled_day(date: String):
 	return _clean(bundled.days.get(date))
 
 
+## The battle for a date from the best source this copy has: one the developer scheduled, then one
+## from the site's database, then one shipped in the game's files, and only then one made up on the spot.
+func day_for(date: String) -> Dictionary:
+	var c = get_scenario(date)
+	if c == null:
+		c = server_day(date)
+	if c == null:
+		c = bundled_day(date)
+	return c if c != null else Daily.gen_day(date)
+
+
 func get_curated() -> Array:
 	var out: Array = []
 	var src := shared("curated")
