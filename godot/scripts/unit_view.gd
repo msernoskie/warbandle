@@ -228,11 +228,16 @@ func _draw() -> void:
 	var mh := 5.0
 	var art := TsUi.on() and TsUi.tex("bar_big.png") != null and TsUi.tex("bar_small.png") != null
 	var top := -s / 2.0 - (bh + mh + 4.0 if has_mana else bh + 3.0)
+	var num := 9
 	if art:
-		# The framed bars are taller: the big frame for health, the thin one under it for mana.
-		top = -s / 2.0 - (bh + 20.0 if has_mana else bh + 8.0)
+		# Inside the pack's frames the slots are slimmer, so the frames do not swamp the unit:
+		# the big frame for health, the thin one under it for mana.
+		bh = 7.0
+		mh = 3.0
+		num = 8
+		top = -s / 2.0 - (bh + 14.0 if has_mana else bh + 7.0)
 	if bars and hp > 0.0:
-		var bw := maxf(s * 0.9, 46.0)
+		var bw := maxf(s * 0.62, 36.0) if art else maxf(s * 0.9, 46.0)
 		var x0 := -bw / 2.0
 		var font := ThemeDB.fallback_font
 		var my := top + bh + 1.0
@@ -251,13 +256,14 @@ func _draw() -> void:
 		draw_rect(Rect2(x0, top, bw * clampf(hp_lag, 0.0, 1.0), bh), Color(1, 1, 1, 0.85))
 		draw_rect(Rect2(x0, top, bw * clampf(hp, 0.0, 1.0), bh), col.darkened(0.25))
 		# A lighter band along the top of the fill, as on the pack's own bar.
-		draw_rect(Rect2(x0, top + 1.0, bw * clampf(hp, 0.0, 1.0), 2.0), Color(1, 1, 1, 0.22))
+		draw_rect(Rect2(x0, top + 1.0, bw * clampf(hp, 0.0, 1.0), 1.5 if art else 2.0), Color(1, 1, 1, 0.22))
 		if shield > 0.0:
 			draw_rect(Rect2(x0, top, bw * clampf(shield, 0.0, 1.0), 3), Color(1.0, 0.95, 0.7, 0.9))
 		var ht := "%d/%d" % [maxi(1, int(round(hp * hp_max))), int(hp_max)]
 		if show_num or hp < 0.999:
-			draw_string_outline(font, Vector2(x0, top + bh - 1.5), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, 9, 3, Color(0, 0, 0, 0.85))
-			draw_string(font, Vector2(x0, top + bh - 1.5), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, 9, Color.WHITE)
+			var base := top + bh - (0.0 if art else 1.5)
+			draw_string_outline(font, Vector2(x0, base), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, num, 3, Color(0, 0, 0, 0.85))
+			draw_string(font, Vector2(x0, base), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, num, Color.WHITE)
 		if has_mana:
 			draw_rect(Rect2(x0, my, bw, mh), Color("2b2740"))
 			# The bar brightens for the last stretch, so a cast about to go off stands out.
@@ -265,7 +271,7 @@ func _draw() -> void:
 		elif mana > 0.0:
 			# A lit bomber: its fuse burning down, as a thin strip under the health bar.
 			draw_rect(Rect2(x0, top + bh + 1.0, bw * clampf(mana, 0.0, 1.0), 3), Color("ff7a4a"))
-		top -= 8.0 if TsUi.on() else 3.0
+		top -= 6.0 if art else 3.0
 	if star == 2:
 		for i in 2:
 			var c := Vector2(-5.0 + i * 10.0, top - 5.0)
