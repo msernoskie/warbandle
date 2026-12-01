@@ -68,6 +68,8 @@ var dbg: AcceptDialog
 var dbg_text: TextEdit
 var test_bar: HBoxContainer
 var brief: HBoxContainer
+var _glow: Panel
+var _glow_tw: Tween
 var book: Book
 
 
@@ -136,6 +138,23 @@ func _ready() -> void:
 	start_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# The one button that starts everything: a big sword with big lettering.
 	UI.sword(start_btn, 30, 0.64, 10.0)
+	# A soft gold glow behind the blade, breathing slowly while Start can be pressed.
+	_glow = Panel.new()
+	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glow.show_behind_parent = true
+	_glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glow.offset_left = 74
+	_glow.offset_right = -34
+	_glow.offset_top = 4
+	_glow.offset_bottom = -4
+	var gsb := StyleBoxFlat.new()
+	gsb.bg_color = Color(1.0, 0.8, 0.3, 0.35)
+	gsb.set_corner_radius_all(16)
+	gsb.shadow_color = Color(1.0, 0.78, 0.25, 0.6)
+	gsb.shadow_size = 16
+	_glow.add_theme_stylebox_override("panel", gsb)
+	_glow.modulate.a = 0.0
+	start_btn.add_child(_glow)
 	brief.add_child(start_btn)
 
 	var arc := AspectRatioContainer.new()
@@ -377,6 +396,21 @@ func _ready() -> void:
 	boot()
 
 
+## Start breathes gold while it is ready to be pressed, and goes quiet otherwise.
+func _set_glow(on: bool) -> void:
+	if _glow == null or on == (_glow_tw != null):
+		return
+	if _glow_tw != null:
+		_glow_tw.kill()
+		_glow_tw = null
+	if not on:
+		_glow.modulate.a = 0.0
+		return
+	_glow_tw = create_tween().set_loops()
+	_glow_tw.tween_property(_glow, "modulate:a", 0.75, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_glow_tw.tween_property(_glow, "modulate:a", 0.12, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
 func _stat(parent: Node, title: String, col: Color) -> Label:
 	var v := VBoxContainer.new()
 	if TsUi.on() and TsUi.tex("paper.png") != null:
@@ -504,6 +538,7 @@ func refresh() -> void:
 	att_lbl.text = str(st.attempts)
 	best_lbl.text = ("%.2fs" % st.best) if st.won else "none"
 	start_btn.disabled = gold < 0 or (phase == "setup" and st.army.is_empty())
+	_set_glow(phase == "setup" and not start_btn.disabled)
 	if phase == "battle":
 		start_btn.text = "Skip to end"
 	elif phase == "done":

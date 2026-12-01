@@ -157,6 +157,11 @@ func _ready() -> void:
 		play.refresh()
 	if OS.get_cmdline_user_args().has("--merge"):
 		play.demo_merge()
+	# Test hook: show the help book closed, without changing the saved choice.
+	if OS.get_cmdline_user_args().has("--book-closed"):
+		var was := bool(Store.data.profile.get("book_open", false))
+		play.book.set_collapsed(true)
+		Store.data.profile["book_open"] = was
 	# Test hook: show the win overlay as it looks when a name can be posted.
 	if OS.get_cmdline_user_args().has("--win-overlay"):
 		play.res_title.text = "Victory"
