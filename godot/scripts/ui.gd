@@ -77,10 +77,12 @@ static func sword(b: Button, font_size: int) -> void:
 		return
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		b.add_theme_stylebox_override(st, TsUi.sword("pressed" if st == "hover_pressed" else st))
+	# The words on the blade are lettered like every other button: light, with a dark edge.
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(c, Color("2a2233"))
-	b.add_theme_color_override("font_disabled_color", Color(0.25, 0.23, 0.3, 0.6))
-	b.add_theme_constant_override("outline_size", 0)
+		b.add_theme_color_override(c, Color("fbf7ea"))
+	b.add_theme_color_override("font_disabled_color", Color(0.86, 0.86, 0.9, 0.75))
+	b.add_theme_color_override("font_outline_color", Color("1d2b3a"))
+	b.add_theme_constant_override("outline_size", 5)
 	b.add_theme_font_size_override("font_size", font_size)
 	b.custom_minimum_size.y = 64
 

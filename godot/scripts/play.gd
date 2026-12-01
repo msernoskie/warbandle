@@ -123,9 +123,9 @@ func _ready() -> void:
 	blurb_lbl.hide()
 	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
 	best_lbl = _stat(brief, "BEST CLEAR", UI.FG)
-	start_btn = UI.button("START", _on_start)
+	start_btn = UI.button("Start", _on_start)
 	start_btn.custom_minimum_size = Vector2(250, 52)
-	UI.sword(start_btn, 22)
+	UI.sword(start_btn, 20)
 	brief.add_child(start_btn)
 
 	var arc := AspectRatioContainer.new()
@@ -433,11 +433,11 @@ func refresh() -> void:
 	best_lbl.text = ("%.2fs" % st.best) if st.won else "none"
 	start_btn.disabled = gold < 0 or (phase == "setup" and st.army.is_empty())
 	if phase == "battle":
-		start_btn.text = "SKIP TO END"
+		start_btn.text = "Skip to end"
 	elif phase == "done":
-		start_btn.text = "PLAY AGAIN" if sim != null and sim.result == "win" else "RETRY"
+		start_btn.text = "Play again" if sim != null and sim.result == "win" else "Retry"
 	else:
-		start_btn.text = "START"
+		start_btn.text = "Start"
 	clear_btn.disabled = phase != "setup" or st.army.is_empty()
 	for t in shop_btns:
 		shop_btns[t].button_pressed = t == sel and sel_item == ""
