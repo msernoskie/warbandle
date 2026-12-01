@@ -199,12 +199,16 @@ func set_collapsed(c: bool) -> void:
 	spine.visible = c
 	custom_minimum_size = Vector2(58 if c else 322, 0)
 	_leather.content_margin_left = 8.0 if c else TAB
-	# Closed, with the art pack, the spine is a strip of the wooden table carrying the gold arrow.
-	if TsUi.on() and TsUi.tex("wood.png") != null:
-		var wood := TsUi.tray()
+	# Closed, with the art pack, the spine is a quiet strip of the same dark sheet as the open
+	# page, with its gold corners, carrying the gold arrow. (The wooden table was tried here: its
+	# planks repeating down a tall thin strip looked far too busy.)
+	if TsUi.on():
+		var strip := TsUi.panel()
+		strip.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		strip.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 		for side in ["left", "right", "top", "bottom"]:
-			wood.set("content_margin_" + side, 4.0)
-		add_theme_stylebox_override("panel", wood if c else _leather)
+			strip.set("content_margin_" + side, 4.0)
+		add_theme_stylebox_override("panel", strip if c else _leather)
 	queue_redraw()
 	if bool(Store.data.profile.get("book_open", false)) == c:
 		Store.data.profile["book_open"] = not c
