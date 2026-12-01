@@ -18,7 +18,13 @@ signal admin_checked(ok: bool)
 ## The site's database had a battle for this date.
 signal day_arrived(date: String)
 
+## The Leaderboard tab's rows for a date arrived, or could not be fetched.
+signal day_board_changed(date: String)
+
 var base := ""
+## What the Leaderboard tab shows per date: {state: "loading" | "ok" | "failed", rows, rules}.
+## rules is the battle rules those clears were made under, which may be older than this copy's.
+var day_boards := {}
 ## Rows per board, keyed "slot:key": [{name, a, t}], best first, as the server sent them.
 var boards := {}
 
@@ -67,12 +73,44 @@ func fetch_board(slot: String, key: String) -> void:
 	_call(HTTPClient.METHOD_GET, "/scores?board=%s&rules=%s" % [slot.uri_encode(), key.uri_encode()], "", func(code: int, d: Dictionary):
 		if code != 200 or not (d.get("rows") is Array):
 			return
-		var rows: Array = []
-		for r in d.rows:
-			if r is Dictionary:
-				rows.append({"name": Store.clean_name(str(r.get("name", ""))), "a": int(r.get("attempts", 0)), "t": float(r.get("time", 0.0))})
-		boards[slot + ":" + key] = rows
+		boards[slot + ":" + key] = _rows(d)
 		board_changed.emit())
+
+
+func _rows(d: Dictionary) -> Array:
+	var rows: Array = []
+	for r in d.rows:
+		if r is Dictionary:
+			rows.append({"name": Store.clean_name(str(r.get("name", ""))), "a": int(r.get("attempts", 0)), "t": float(r.get("time", 0.0))})
+	return rows
+
+
+## The leaderboard for a day's battle, for the Leaderboard tab. key is the board this copy of the
+## game would play on that date. For today that is the board asked for, so the tab matches the Play
+## tab. For an earlier day the server is asked without rules first: it answers with the board that
+## day was actually played on, which survives later balance changes. A server that does not offer
+## that yet refuses, and the request is made again with key.
+func fetch_day_board(date: String, key: String, exact: bool) -> void:
+	if not active():
+		return
+	var b: Dictionary = day_boards.get(date, {})
+	day_boards[date] = {"state": "loading", "rows": b.get("rows", []), "rules": b.get("rules", key)}
+	var with_key := func():
+		_call(HTTPClient.METHOD_GET, "/scores?board=%s&rules=%s" % [date.uri_encode(), key.uri_encode()], "", func(code: int, d: Dictionary):
+			if code == 200 and d.get("rows") is Array:
+				day_boards[date] = {"state": "ok", "rows": _rows(d), "rules": key}
+			else:
+				day_boards[date] = {"state": "failed", "rows": [], "rules": key}
+			day_board_changed.emit(date))
+	if exact:
+		with_key.call()
+		return
+	_call(HTTPClient.METHOD_GET, "/scores?board=%s" % date.uri_encode(), "", func(code: int, d: Dictionary):
+		if code == 200 and d.get("rows") is Array:
+			day_boards[date] = {"state": "ok", "rows": _rows(d), "rules": str(d.get("rules", key))}
+			day_board_changed.emit(date)
+		else:
+			with_key.call())
 
 
 func post(slot: String, key: String, name: String, attempts: int, best: float, army: Array) -> void:

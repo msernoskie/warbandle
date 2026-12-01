@@ -64,6 +64,7 @@ terms do not allow redistribution: see `godot/assets/CREDITS.md`.
 | `godot/scripts/daily.gd` | Daily challenge generation from the date, and the search for a fair amount of gold. |
 | `godot/scripts/play.gd`, `board.gd`, `unit_view.gd` | The play screen, the battlefield and the unit visuals. |
 | `godot/scripts/book.gd` | The in-game field guide. |
+| `godot/scripts/leaderboard.gd` | The Leaderboard tab. |
 | `godot/scripts/scenario_editor.gd`, `unit_admin.gd`, `challenges.gd` | The scenario editor with its calendar, the unit stat editor, and the curated challenges tab. |
 | `godot/scripts/store.gd` | Saved data: progress on this device, and the published data shipped with the game. |
 | `godot/tests/balance.gd` | Calibrates 14 days and checks that fights are deterministic. |

@@ -3,6 +3,7 @@
     python3 tools/mock_api.py godot/export 8767 127.0.0.1      then open http://localhost:8767/?server
     MOCK_ADMIN=1 python3 tools/mock_api.py ...                 to answer yes to the admin check
     MOCK_DAY=1 python3 tools/mock_api.py ...                   to serve a made-up day from /day
+    MOCK_OLD=1 python3 tools/mock_api.py ...                   to refuse a scores request without rules, as an older site does
 
 Not the real server: it keeps scores in memory and skips most of the validation. Every board starts
 with one player called Rival, so the name-taken message can be tried.
@@ -21,9 +22,15 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
         if u.path == "/api/warbandle/scores":
-            r = list(rows.get((q.get("board", [""])[0], q.get("rules", [""])[0]), {}).values())
+            board, rules = q.get("board", [""])[0], q.get("rules", [""])[0]
+            if rules == "":
+                # No rules given: the board this day was last played on, whatever rules that was.
+                if os.environ.get("MOCK_OLD") == "1": return self.send_json(400, {"error": "rules"})
+                held = [k[1] for k in rows if k[0] == board and rows[k]]
+                rules = held[-1] if held else ""
+            r = list(rows.get((board, rules), {}).values())
             r.sort(key=lambda x: (x["attempts"], x["time"], x["name"]))
-            return self.send_json(200, {"rows": [{"name": x["name"], "attempts": x["attempts"], "time": x["time"]} for x in r]})
+            return self.send_json(200, {"rules": rules, "rows": [{"name": x["name"], "attempts": x["attempts"], "time": x["time"]} for x in r]})
         if u.path.startswith("/api/"): print("GET", self.path, flush=True)
         if u.path == "/api/warbandle/day":
             if os.environ.get("MOCK_DAY") != "1": return self.send_json(404, {"error": "none"})
@@ -44,13 +51,14 @@ class H(http.server.SimpleHTTPRequestHandler):
         old = b.get(d["device"])
         b[d["device"]] = {"name": d["name"], "attempts": min(d["attempts"], old["attempts"]) if old else d["attempts"], "time": min(d["time"], old["time"]) if old else d["time"]}
         self.send_json(200, {"ok": True})
-rows[("seed", "seed")] = {}
+# A past day that was played under rules this copy of the game does not have.
+rows[("2026-11-29", "111")] = {"a": {"name": "Oldtimer", "attempts": 1, "time": 12.35}, "b": {"name": "Veteran", "attempts": 3, "time": 8.0}}
 s = http.server.ThreadingHTTPServer((HOST, PORT), H)
 # one existing player on every board that gets asked for, so name clashes can be tested
 orig = H.do_GET
 def seeded(self):
     u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
-    if u.path == "/api/warbandle/scores":
+    if u.path == "/api/warbandle/scores" and q.get("rules"):
         rows.setdefault((q.get("board", [""])[0], q.get("rules", [""])[0]), {}).setdefault("other-device", {"name": "Rival", "attempts": 2, "time": 9.5})
     return orig(self)
 H.do_GET = seeded
