@@ -1157,7 +1157,7 @@ func step() -> void:
 					if ex * ex + ey * ey <= p.aoe * p.aoe:
 						hurt(v, p.dmg, p.magic, p.elem)
 				if record:
-					events.append({"e": "boom", "x": p.tx, "y": p.ty, "r": p.aoe, "magic": p.magic, "elem": p.elem})
+					events.append({"e": "boom", "x": p.tx, "y": p.ty, "r": p.aoe, "magic": p.magic, "elem": p.elem, "team": p.team})
 			elif p.tg.hp > 0.0:
 				hurt(p.tg, p.dmg, p.magic, p.elem)
 				if p.stun > 0 and p.tg.hp > 0.0:

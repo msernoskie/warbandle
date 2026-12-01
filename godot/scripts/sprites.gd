@@ -80,6 +80,8 @@ const FX := {
 	"dead": ["fx/dead.png", 128, 7, 2, 13.0],
 	"heal": ["fx/heal.png", 192, 11, 1, 18.0],
 	"fire": ["fx/fire.png", 64, 8, 1, 14.0, true],
+	# The heal spiral recoloured as flame (see _flame), for the mage's Meteor.
+	"flame": ["fx/heal.png", 192, 11, 1, 16.0],
 }
 
 static var skins: Dictionary = DEFAULT_SKINS.duplicate()
@@ -155,6 +157,31 @@ static func frames(skin: String) -> SpriteFrames:
 	return sf
 
 
+## The heal spiral with its colours shifted to fire. A plain tint cannot do this (the sheet is
+## blue-green, and tinting that red only darkens it), so each pixel's brightness is mapped onto a
+## ramp from deep red through orange to pale yellow. Made once, when first needed.
+static func _flame() -> Texture2D:
+	if _cache.has("flame"):
+		return _cache["flame"]
+	var img := _load("fx/heal.png").get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	var ramp := [Color("6a0d06"), Color("c21d10"), Color("ee3d16"), Color("ff7a1e"), Color("ffbe3c")]
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a <= 0.0:
+				continue
+			var v := clampf(c.get_luminance() * 0.95, 0.0, 0.999) * float(ramp.size() - 1)
+			var i := int(v)
+			var out: Color = ramp[i].lerp(ramp[i + 1], v - float(i))
+			out.a = c.a
+			img.set_pixel(x, y, out)
+	_cache["flame"] = ImageTexture.create_from_image(img)
+	return _cache["flame"]
+
+
 static func fx_frames() -> SpriteFrames:
 	if _frames.has("fx"):
 		return _frames["fx"]
@@ -169,7 +196,7 @@ static func fx_frames() -> SpriteFrames:
 		for row in int(a[3]):
 			for i in int(a[2]):
 				var at := AtlasTexture.new()
-				at.atlas = _load(str(a[0]))
+				at.atlas = _flame() if anim == "flame" else _load(str(a[0]))
 				at.region = Rect2(i * int(a[1]), row * int(a[1]), int(a[1]), int(a[1]))
 				sf.add_frame(anim, at)
 	_frames["fx"] = sf
