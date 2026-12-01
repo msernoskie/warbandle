@@ -190,11 +190,22 @@ func _ready() -> void:
 		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var fsb := TsUi.wood_frame()
 		if scenery != null:
-			fsb.expand_margin_left = 6.0
-			fsb.expand_margin_right = 6.0
+			# Around the meadow the frame stays inside its own space, so it cannot reach up over
+			# the tab bar or out over the columns beside it.
+			fsb.expand_margin_left = 4.0
+			fsb.expand_margin_right = 4.0
+			fsb.expand_margin_top = 0.0
+			fsb.expand_margin_bottom = 8.0
 		frame.add_theme_stylebox_override("panel", fsb)
 		frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-		(field if scenery != null else arc).add_child(frame)
+		if scenery != null:
+			board.host_gold.call_deferred(field)
+			# Over the meadow but under the battlefield, so the health bars and names of units in
+			# the top and bottom rows are drawn over the frame, not hidden by it.
+			field.add_child(frame)
+			field.move_child(frame, scenery.get_index() + 1)
+		else:
+			arc.add_child(frame)
 	result = CenterContainer.new()
 	# Units and effects on the board use raised draw layers; the result panel has to sit above all of them.
 	result.z_index = 300

@@ -69,10 +69,8 @@ func _draw() -> void:
 			var beside := p.x < grid.position.x or p.x > grid.end.x
 			var r := _roll(i, j, 3)
 			var kind := ""
-			# A tree's crown is wide, so trees stand a full square back from the grid.
-			var tree_ok := p.x < grid.position.x - cell * 0.95 or p.x > grid.end.x + cell * 0.95
 			if beside:
-				if r < 0.3 and tree_ok:
+				if r < 0.3:
 					kind = "tree%d" % (1 + int(_roll(i, j, 4) * 4.0))
 				elif r < 0.6:
 					kind = "bush%d" % (1 + int(_roll(i, j, 4) * 4.0))
@@ -80,8 +78,16 @@ func _draw() -> void:
 					kind = "stump"
 			elif r < 0.3:
 				kind = "bush%d" % (1 + int(_roll(i, j, 4) * 4.0))
-			if kind != "":
-				spots.append([p, kind])
+			if kind == "":
+				continue
+			# The grid is drawn over all of this, so anything that would reach onto it would be
+			# sliced off at its edge. Such a plant is simply left out. The sizes are the part of
+			# each picture that is actually drawn on, in squares: [width, height].
+			var body := Vector2(1.7, 2.5) if kind.begins_with("tree") else (Vector2(0.6, 0.5) if kind == "stump" else Vector2(0.85, 0.6))
+			var drawn := Rect2(p.x - body.x * cell / 2.0, p.y - body.y * cell, body.x * cell, body.y * cell + cell * 0.12)
+			if drawn.intersects(grid):
+				continue
+			spots.append([p, kind])
 	spots.sort_custom(func(a, b): return a[0].y < b[0].y)
 	for s in spots:
 		var k: Array = KINDS[s[1]]
