@@ -232,10 +232,10 @@ func _draw() -> void:
 	if art:
 		# Inside the pack's frames the slots are slimmer, so the frames do not swamp the unit:
 		# the big frame for health, the thin one under it for mana.
-		bh = 7.0
-		mh = 3.0
+		bh = 5.0
+		mh = 2.4
 		num = 8
-		top = -s / 2.0 - (bh + 14.0 if has_mana else bh + 7.0)
+		top = -s / 2.0 - (bh + 10.0 if has_mana else bh + 5.0)
 	if bars and hp > 0.0:
 		var bw := maxf(s * 0.62, 36.0) if art else maxf(s * 0.9, 46.0)
 		var x0 := -bw / 2.0
@@ -244,11 +244,12 @@ func _draw() -> void:
 		if art:
 			# The pack's thin bar for mana, drawn first so the health frame overlaps its top edge.
 			if has_mana:
-				var tf: Array = TsUi.thin_frame(mh)
-				my = top + bh + 3.0 + float(tf[1])
+				var tf: Array = TsUi.thin_frame(mh, 0.5)
+				my = top + bh + 2.0 + float(tf[1])
 				draw_style_box(tf[0], Rect2(x0 - float(tf[2]) + 2.0, my - float(tf[1]), bw + float(tf[2]) * 2.0 - 4.0, float(tf[3])))
 			# The pack's big bar frame around the health slot.
-			var fr: Array = TsUi.bar_frame(bh)
+			# Squashed: the frame keeps the width of its end caps but is drawn low.
+			var fr: Array = TsUi.bar_frame(bh, 0.35)
 			draw_style_box(fr[0], Rect2(x0 - float(fr[2]), top - float(fr[1]), bw + float(fr[2]) * 2.0, float(fr[3])))
 		else:
 			draw_rect(Rect2(x0 - 1, top - 1, bw + 2, (bh + mh + 3.0) if has_mana else bh + 2.0), Color("14121c"))
@@ -261,7 +262,7 @@ func _draw() -> void:
 			draw_rect(Rect2(x0, top, bw * clampf(shield, 0.0, 1.0), 3), Color(1.0, 0.95, 0.7, 0.9))
 		var ht := "%d/%d" % [maxi(1, int(round(hp * hp_max))), int(hp_max)]
 		if show_num or hp < 0.999:
-			var base := top + bh - (0.0 if art else 1.5)
+			var base := top + bh + (1.5 if art else -1.5)
 			draw_string_outline(font, Vector2(x0, base), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, num, 3, Color(0, 0, 0, 0.85))
 			draw_string(font, Vector2(x0, base), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, num, Color.WHITE)
 		if has_mana:
@@ -271,7 +272,7 @@ func _draw() -> void:
 		elif mana > 0.0:
 			# A lit bomber: its fuse burning down, as a thin strip under the health bar.
 			draw_rect(Rect2(x0, top + bh + 1.0, bw * clampf(mana, 0.0, 1.0), 3), Color("ff7a4a"))
-		top -= 6.0 if art else 3.0
+		top -= 5.0 if art else 3.0
 	if star == 2:
 		for i in 2:
 			var c := Vector2(-5.0 + i * 10.0, top - 5.0)
