@@ -17,6 +17,8 @@ signal post_done(ok: bool, message: String)
 signal admin_checked(ok: bool)
 ## The site's database had a battle for this date.
 signal day_arrived(date: String)
+## The site said what day it is and what is in force.
+signal state_arrived
 
 ## The Leaderboard tab's rows for a date arrived, or could not be fetched.
 signal day_board_changed(date: String)
@@ -178,24 +180,57 @@ func post(slot: String, key: String, name: String, attempts: int, best: float, a
 			post_done.emit(false, "The leaderboard did not accept that (%s)." % str(d.get("error", code))))
 
 
-## Ask the site for the battle it has stored for a date. Days are generated and proven beatable
-## ahead of time and put in the site's database, so a new day needs no new build of the game. The
-## request carries the rules this copy of the game plays by: a day proven under other rules is not
-## offered, and the game falls back to the days in its own files or to making one up.
+## Ask the site what is in force: its date (the day changes at midnight Eastern time for everyone),
+## when that day ends, and the featured levels and unit looks. The answer is kept on the device and
+## holds until the day ends, so the site is asked once per day per device, not on every visit.
+var _asked_state := 0
+
+
+func want_state() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	if not active() or now < Daily.server_until or now - _asked_state < 60:
+		return
+	_asked_state = now
+	_call(HTTPClient.METHOD_GET, "/state", "", func(code: int, d: Dictionary):
+		var today := str(d.get("today", ""))
+		if code != 200 or today.length() != 10 or int(d.get("until", 0)) <= int(Time.get_unix_time_from_system()):
+			return
+		var cfg = d.get("config")
+		Store.keep_state(today, int(d.until), cfg if cfg is Dictionary else {})
+		state_arrived.emit())
+
+
+## Ask the site for the battle it has stored for a date. Days are made and proven beatable ahead of
+## time and put in the site's database, so a new day needs no new build of the game. Each one
+## carries the unit stats it was proven under. The site hands out any day that has started and
+## refuses the ones that have not. A day already on this device is not asked for again.
 var _asked_days := {}
 
 
 func want_day(date: String) -> void:
-	if not active() or _asked_days.has(date):
+	if not active() or _asked_days.has(date) or Store.server_days.has(date):
 		return
 	_asked_days[date] = true
-	_call(HTTPClient.METHOD_GET, "/day?date=%s&rules=%s" % [date.uri_encode(), Daily.rules_key().uri_encode()], "", func(code: int, d: Dictionary):
+	_call(HTTPClient.METHOD_GET, "/day?date=%s" % date.uri_encode(), "", func(code: int, d: Dictionary):
 		if code != 200 or not (d.get("day") is Dictionary):
 			return
 		var day = Store._clean(d.day)
 		if day != null and int(day.gold) > 0:
-			Store.server_days[date] = day
+			Store.keep_server_day(date, day)
 			day_arrived.emit(date))
+
+
+## The helper that runs beside a local admin copy (tools/admin_server.py). It is the only way
+## anything is published: it lives on this machine, checks every level and loads the site's
+## database. path is under /local, and the answer comes back as (http code, parsed JSON).
+func local(method: HTTPClient.Method, path: String, body: String, done: Callable) -> void:
+	if not OS.has_feature("web"):
+		done.call(0, {})
+		return
+	var keep := base
+	base = str(JavaScriptBridge.eval("window.location.origin")) + "/local"
+	_call(method, path, body, done)
+	base = keep
 
 
 ## Ask the server whether this visitor is signed in as the admin.

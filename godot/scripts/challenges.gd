@@ -60,7 +60,7 @@ func rebuild() -> void:
 		if not ch.terrain.is_empty():
 			extra += " · %d terrain squares" % ch.terrain.size()
 		foes.add_child(UI.label(extra, 13, UI.GOLD))
-		var st: Dictionary = Store.get_day("c:" + str(ch.id), Daily.key_of(ch))
+		var st: Dictionary = Store.get_day("c:" + str(ch.id), Store.key_for(ch))
 		var rec := "Not tried yet"
 		if bool(st.get("won", false)):
 			rec = "Cleared on attempt %d\nBest %.2fs" % [int(st.get("win_attempts", 0)), float(st.get("best", 0.0))]

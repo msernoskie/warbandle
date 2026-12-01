@@ -16,7 +16,8 @@ The game is client code and anyone can read or change it, so the server trusts n
 3. `POST` requests must carry an `Origin` header equal to the site's own origin. Otherwise 403.
 4. Request bodies over 4 KB are rejected (413) before parsing.
 5. No endpoint changes game data, unit stats, or anything other players load. The only writes
-   are score rows.
+   are score rows. Days, featured levels and looks are loaded by the owner's own tooling (see
+   "How game data gets in").
 6. The admin answer comes only from a verified Cloudflare Access token. There is no password,
    shared secret or query parameter that grants admin. If Access is not configured, the admin
    endpoint answers 403 for everyone.
@@ -24,6 +25,9 @@ The game is client code and anyone can read or change it, so the server trusts n
    with a secret binding).
 8. Names are shown to other players. They are limited to letters and digits, so they cannot
    carry markup. Do not loosen that without also escaping on output.
+9. The site decides what day it is. The day changes at midnight Eastern time
+   (`America/New_York`) for everyone. A day that has not started is never handed out, whatever
+   the visitor's clock says.
 
 ## GET /api/warbandle/scores?board=...&rules=...
 
@@ -64,7 +68,7 @@ A player's clear. JSON body:
 
 | Field | Rule |
 | --- | --- |
-| `board` | as above. If it is a date, it must be within one day of the server's UTC date (players are in different time zones). Older or future dates are rejected. |
+| `board` | as above. If it is a date, it must be from the launch date (`2026-11-26`) through the site's Eastern date today. Earlier days stay playable, so clears of them are accepted. Future dates are rejected. |
 | `rules` | as above |
 | `name` | `^[A-Za-z0-9]{1,16}$` |
 | `attempts` | integer, 1 to 9999 |
@@ -98,30 +102,78 @@ What this does not stop: someone who edits the game can post a clear they did no
 stored army makes that checkable after the fact, and the limits keep it from being a way to
 flood or deface the board. Stopping it outright would need the server to run the battle.
 
-## GET /api/warbandle/day?date=...&rules=...
+## GET /api/warbandle/state
 
-The battle for one date. Days are generated and proven beatable ahead of time (that needs the
-game's own battle code, so it happens off the site) and stored here, so a new day needs no new
-build of the game and no deploy.
+What is in force right now. The game asks once per day per device and keeps the answer until
+`until`.
 
-- `date`: `^\d{4}-\d{2}-\d{2}$`, and no later than the day after the server's UTC date, so
-  future days cannot be read ahead. Otherwise 400.
-- `rules`: `^-?[0-9]{1,20}$`. The rules this copy of the game plays by. A day proven under other
-  rules is not returned, because its gold would be wrong.
+    {"today": "2026-12-01", "until": 1796187600,
+     "config": {"curated": {"c1764600000000": {<level>}}, "looks2": {...}}}
 
-Response 200: `{"day": {"name": "...", "blurb": "...", "gold": 10, "enemies": [{"t": "goblin",
-"x": 5.5, "y": 2.5}], "terrain": [{"k": "wall", "c": 4, "r": 2}]}}`, the stored JSON as it is.
+- `today`: the site's date in `America/New_York`.
+- `until`: unix seconds of the next midnight in `America/New_York`.
+- `config`: the stored JSON, as it is, of the `warbandle_config` row with the latest `start_date`
+  that is not after `today`. No such row: `{}`.
+- `Cache-Control: public, max-age=60`. It must not be cached across midnight Eastern, so cap the
+  max-age at the seconds left in the day.
+
+`curated` holds the featured levels, keyed by id (`^[A-Za-z0-9_-]{1,36}$`); a featured level's
+leaderboard is the board `c:<id>`. `looks2` is which art each unit uses. The game checks the shape
+of everything in `config` itself and ignores what it does not know.
+
+## GET /api/warbandle/day?date=...
+
+The battle for one date. Days are made and proven beatable ahead of time (that needs the game's
+own battle code, so it happens off the site) and stored here, so a new day needs no new build of
+the game and no deploy.
+
+- `date`: `^\d{4}-\d{2}-\d{2}$`, from the launch date (`2026-11-26`) through the site's Eastern
+  date today. A later date is refused with 400, so days cannot be read ahead. Earlier days stay
+  available for good.
+- Any other parameter is ignored (older copies of the game send `rules`).
+
+Response 200: `{"day": <level>}`, the stored JSON as it is, from the row for that date with the
+latest `created_at`. A level is:
+
+    {"name": "...", "blurb": "...", "gold": 10,
+     "enemies": [{"t": "goblin", "x": 5.5, "y": 2.5}],
+     "terrain": [{"k": "wall", "c": 4, "r": 2}],
+     "units": {"tank": {"hp": 320}}, "effects": {}, "v": 27}
+
+`units` and `effects` are the unit stat changes the level was proven under, and `v` is the version
+of the battle code. They travel with the level so it plays the same on any later day, whatever
+the stats are by then. That is how a stat change takes effect "from tomorrow": the days from
+tomorrow on carry the new stats, and the days already played keep theirs.
+
 No row, or a stored row that cannot be read: 404 `{"error": "none"}`, and the game falls back to
-the days in its own files or to generating one. Bad parameters: 400 `{"error": "date"}` or
-`{"error": "rules"}`. Only the 200 may be cached (one minute); 404 and 400 are `no-store`.
+the days in its own files or to generating one. Bad date: 400 `{"error": "date"}`. A 200 for a
+date before today never changes and may be cached for a day; today's for one minute; 404 and 400
+are `no-store`.
 
-There is no endpoint that writes days. They are loaded by the site owner's own tooling:
-`tools/days_sql.py` in the game repo prints `INSERT OR REPLACE` statements for the table below,
-and the site runs them against its database (for example `wrangler d1 execute --remote --file`).
-The site's loader checks the file before running anything: every line must be a `-- ` comment or
-exactly the statement shape `days_sql.py` prints, one per line. If that output format ever
-changes, even in spacing or column order, the site's check has to change with it.
-The nightly job on the owner's machine does this for the coming days.
+## How game data gets in
+
+There is no endpoint that writes days, featured levels or looks. They are loaded by the site
+owner's own tooling. `tools/days_sql.py` in the game repo prints the statements, and the site
+runs them against its database (for example `wrangler d1 execute --remote --file`). The site's
+loader checks the file before running anything: every line must be a `-- ` comment or exactly one
+of these two shapes, one per line:
+
+    INSERT OR REPLACE INTO warbandle_days (date, rules, day, created_at) VALUES ('<date>', '<rules>', '<json>', datetime('now'));
+    INSERT OR REPLACE INTO warbandle_config (start_date, config, created_at) VALUES ('<date>', '<json>', datetime('now'));
+
+where `<json>` is JSON with every `'` doubled. If that output format ever changes, even in
+spacing or column order, the site's check has to change with it.
+
+The loader must also refuse the whole file if any `warbandle_days` date or `warbandle_config`
+start date is not after the site's Eastern date today. A day that has started is never
+rewritten, so nothing published can change the battle people are already playing or its
+leaderboard. (The one exception is a first load of today's day when no row for it exists yet,
+which the owner does by hand.)
+
+Two things write through the loader, both on the owner's machine: the nightly job
+(`tools/nightly.sh`, the coming days) and the "Publish to live" button of a local admin copy
+(`./run_admin.sh`, see `tools/admin_server.py`: scheduled levels, stat changes, featured levels
+and looks, all starting tomorrow).
 
 ## GET /api/warbandle/admin/whoami
 
@@ -171,6 +223,12 @@ goes along with the game's own request.
       day TEXT NOT NULL,
       created_at TEXT NOT NULL,
       PRIMARY KEY (date, rules)
+    );
+
+    CREATE TABLE warbandle_config (
+      start_date TEXT NOT NULL PRIMARY KEY,
+      config TEXT NOT NULL,
+      created_at TEXT NOT NULL
     );
 
     CREATE TABLE warbandle_rate (

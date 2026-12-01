@@ -18,6 +18,8 @@ var acc := 0.0
 var sandbox = null
 ## A curated challenge being played instead of today's battle, and where its progress is saved.
 var challenge = null
+## An earlier day the player chose to play. Empty means today's battle.
+var picked := ""
 var slot := ""
 var test_lbl: Label
 var test_btn: Button
@@ -75,7 +77,7 @@ func _ready() -> void:
 	# Today's battle arriving from the site replaces the stand-in, as long as the player is still
 	# setting up and it really is a different board.
 	Net.day_arrived.connect(func(d: String):
-		if d == date and sandbox == null and challenge == null and phase == "setup" and Store.get_scenario(date) == null and Daily.key_of(Store.server_day(d)) != key:
+		if d == date and sandbox == null and challenge == null and phase == "setup" and Store.get_scenario(date) == null and Store.key_for(Store.server_day(d)) != key:
 			boot())
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -311,7 +313,11 @@ func say(t: String) -> void:
 
 
 func boot() -> void:
-	date = Daily.today()
+	var today := Daily.today()
+	# Any day that has started can be played again. Days ahead cannot.
+	if picked >= today or picked < Daily.LAUNCH:
+		picked = ""
+	date = picked if picked != "" else today
 	slot = date
 	if sandbox != null:
 		day = sandbox
@@ -324,6 +330,8 @@ func boot() -> void:
 		# The site's database comes before the days shipped in the game's own files.
 		Net.want_day(date)
 		day = Store.day_for(date)
+	# Each board is played under the unit stats it was made for.
+	Store.apply_day(day)
 	key = Daily.key_of(day)
 	if sandbox == null:
 		Net.fetch_board(slot, key)
@@ -338,7 +346,7 @@ func boot() -> void:
 	info = {}
 	sel_item = ""
 	result.hide()
-	test_bar.visible = sandbox != null or challenge != null
+	test_bar.visible = sandbox != null or challenge != null or picked != ""
 	if sandbox != null:
 		eyebrow.text = "TEST SCENARIO"
 		test_lbl.text = "Test battle. Nothing here is recorded."
@@ -346,6 +354,10 @@ func boot() -> void:
 	elif challenge != null:
 		eyebrow.text = "CURATED CHALLENGE"
 		test_lbl.text = "Curated challenge. Attempts and best time are kept for this board."
+		test_btn.text = "Back to today's battle"
+	elif picked != "":
+		eyebrow.text = ("DAY %d · %s" % [Daily.day_no(date), Daily.nice(date)]).to_upper()
+		test_lbl.text = "An earlier day. Attempts and best time are kept for this board."
 		test_btn.text = "Back to today's battle"
 	else:
 		eyebrow.text = "TODAY'S ENEMY"
@@ -895,11 +907,20 @@ func start_challenge(ch: Dictionary) -> void:
 	boot()
 
 
+## Play the battle of a given day: today's, or any earlier one.
+func show_day(d: String) -> void:
+	sandbox = null
+	challenge = null
+	picked = d
+	boot()
+
+
 func _leave_mode() -> void:
 	if sandbox != null:
 		test_ended.emit()
-	elif challenge != null:
+	elif challenge != null or picked != "":
 		challenge = null
+		picked = ""
 		boot()
 
 

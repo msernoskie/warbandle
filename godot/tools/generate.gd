@@ -33,11 +33,19 @@ func _init() -> void:
 	var scheduled: Dictionary = {}
 	if pub.get("scenarios") is Dictionary:
 		scheduled = pub.scenarios
+	# Every day carries the stat changes it was proven under, so it plays the same on any later
+	# day, whatever the stats are by then.
+	var units: Dictionary = pub.units if pub.get("units") is Dictionary else {}
+	var effects: Dictionary = pub.effects if pub.get("effects") is Dictionary else {}
 	var rules := Daily.rules_key()
 	var old := _read("res://data/days.json")
 	var out := {}
 	if str(old.get("rules", "")) == rules and old.get("days") is Dictionary:
 		out = old.days
+		# A level scheduled last time may have been moved or removed since: those are worked out again.
+		for d in out.keys():
+			if bool(out[d].get("scheduled", false)):
+				out.erase(d)
 	var bad := 0
 	for i in days:
 		var date := Daily.add_days(from, i)
@@ -47,11 +55,19 @@ func _init() -> void:
 			var c := Daily.Calib.new(sc.enemies, date, terrain)
 			while not c.done:
 				c.advance(1000)
-			var ok := c.gold < 60 and int(sc.get("gold", 0)) >= c.gold
-			print("%s  scheduled  %-28s gold %d, random armies start winning at %d: %s" % [date, sc.get("name", "?"), int(sc.get("gold", 0)), c.gold, "beatable" if ok else "CHECK THIS ONE, it may be too hard"])
+			# A level saved without gold gets the gold at which it becomes beatable.
+			var g := int(sc.get("gold", 0))
+			if g <= 0:
+				g = c.gold
+			var ok := c.gold < 60 and g >= c.gold
+			print("%s  scheduled  %-28s gold %d, random armies start winning at %d: %s" % [date, sc.get("name", "?"), g, c.gold, "beatable" if ok else "CHECK THIS ONE, it may be too hard"])
+			out.erase(date)
 			if not ok:
 				bad += 1
-			out.erase(date)
+				continue
+			# A scheduled level goes out as that date's day, with the gold its author set.
+			out[date] = {"name": str(sc.get("name", "Custom warband")), "blurb": str(sc.get("blurb", "")), "enemies": sc.enemies,
+				"terrain": terrain, "gold": g, "proof": c.proof, "scheduled": true}
 			continue
 		var made := false
 		for salt in 10:
@@ -77,7 +93,11 @@ func _init() -> void:
 			print("%s  FAILED: ten rolls and none was beatable" % date)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://data"))
 	var f := FileAccess.open("res://data/days.json", FileAccess.WRITE)
-	f.store_string(JSON.stringify({"rules": rules, "made": Time.get_datetime_string_from_system(), "days": out}, "\t"))
+	for d in out:
+		out[d]["units"] = units
+		out[d]["effects"] = effects
+		out[d]["v"] = Sim.VERSION
+	f.store_string(JSON.stringify({"rules": rules, "v": Sim.VERSION, "made": Time.get_datetime_string_from_system(), "days": out}, "\t"))
 	f.close()
 	print("wrote data/days.json with %d days, %d problems" % [out.size(), bad])
 	quit(1 if bad > 0 else 0)
