@@ -15,6 +15,8 @@ var live_text: TextEdit
 var live_send: Button
 var live_poll: Timer
 var next_lbl: Label
+## Sits over the right end of the tab bar: the countdown and, for the developer, the publish buttons.
+var corner: HBoxContainer
 
 
 func _ready() -> void:
@@ -50,16 +52,29 @@ func _ready() -> void:
 		play.show_day(d)
 		tabs.current_tab = 0)
 	head.add_child(day_pick)
+	day_pick.date_btn.custom_minimum_size.x = 185
+	# The header is as tall as the briefing; everything else keeps its own height in the middle.
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for c in day_pick.get_children():
+		if c is Control:
+			c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# The header's right half belongs to the battle's briefing (moved in below). The countdown and
+	# the developer's publish buttons sit over the empty right end of the tab bar.
+	corner = HBoxContainer.new()
+	corner.add_theme_constant_override("separation", 10)
+	corner.z_index = 5
+	add_child(corner)
 	if Store.is_admin() and not OS.has_feature("web"):
-		head.add_child(UI.button("Publish for players", func():
-			var err := Store.publish()
-			pub_msg.text = err if err != "" else "Published. Rebuild the browser version to send it out."))
 		pub_msg = UI.label("", 12, UI.MUTED)
-		head.add_child(pub_msg)
+		corner.add_child(pub_msg)
+		var pub_btn := UI.button("Publish for players", func():
+			var err := Store.publish()
+			pub_msg.text = err if err != "" else "Published. Rebuild the browser version to send it out.")
+		UI.compact(pub_btn)
+		corner.add_child(pub_btn)
 	next_lbl = UI.label("", 13, UI.MUTED)
-	next_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	next_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	head.add_child(next_lbl)
+	next_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	corner.add_child(next_lbl)
 
 	tabs = TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -67,6 +82,9 @@ func _ready() -> void:
 	play = Play.new()
 	play.name = "Play"
 	tabs.add_child(play)
+	# The briefing (name, attempts, best clear, Start) moves from the Play tab into the header.
+	play.brief.reparent(head)
+	tabs.tab_changed.connect(func(i: int): play.brief.visible = i == 0)
 	challenges = Challenges.new()
 	challenges.name = "Challenges"
 	tabs.add_child(challenges)
@@ -86,7 +104,7 @@ func _ready() -> void:
 		if play.phase == "setup" and play.sandbox == null and play.challenge == null and play.picked == "" and play.date != Daily.today():
 			play.boot())
 	Net.want_state()
-	_add_live(head)
+	_add_live(corner)
 	if Store.is_admin():
 		_add_admin()
 	elif Store.wants_admin_check():
@@ -225,6 +243,7 @@ func _tick() -> void:
 		day_pick.set_date(play.date)
 	var s := Daily.secs_left()
 	next_lbl.text = "Next battle in %02d:%02d:%02d" % [s / 3600, (s / 60) % 60, s % 60]
+	_place_corner()
 
 
 ## Publish to live: only on a local admin copy that has the helper beside it (./run_admin.sh).
@@ -235,8 +254,9 @@ func _add_live(head: Control) -> void:
 		return
 	live_btn = UI.button("Publish to live", _live_check)
 	live_btn.visible = false
+	UI.compact(live_btn)
 	head.add_child(live_btn)
-	head.move_child(live_btn, 2)
+	head.move_child(live_btn, 0)
 	live_dlg = AcceptDialog.new()
 	live_dlg.title = "Publish to live"
 	live_dlg.ok_button_text = "Close"
@@ -290,3 +310,11 @@ func _live_poll() -> void:
 		if not bool(d.get("running", false)):
 			live_poll.stop()
 			live_send.disabled = not bool(d.get("can_send", false)))
+
+
+## Keep the corner strip on the right end of the tab bar.
+func _place_corner() -> void:
+	if corner == null or tabs == null:
+		return
+	corner.reset_size()
+	corner.position = Vector2(size.x - corner.size.x - 14.0, tabs.global_position.y - global_position.y + (32.0 - corner.size.y) / 2.0)
