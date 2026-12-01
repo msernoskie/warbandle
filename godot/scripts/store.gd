@@ -12,7 +12,7 @@ const PUB_PATH := "res://data/published.json"
 const DAYS_PATH := "res://data/days.json"
 const SHARED := ["scenarios", "units", "looks2", "effects", "curated"]
 
-var data := {"days": {}, "scenarios": {}, "units": {}, "gold": {}, "looks2": {}, "effects": {}, "curated": {}, "profile": {}, "scores": {}, "lb": {}}
+var data := {"days": {}, "scenarios": {}, "units": {}, "gold": {}, "looks2": {}, "effects": {}, "curated": {}, "profile": {}, "scores": {}, "lb": {}, "state": {}, "sdays": {}}
 var pub := {}
 var bundled := {}
 
@@ -51,6 +51,15 @@ func _ready() -> void:
 		for k in SHARED:
 			if pub.get(k) is Dictionary:
 				data[k] = pub[k].duplicate(true)
+	# What the site said on an earlier visit: its day, and the battles already fetched.
+	Daily.eastern = hosted()
+	if hosted():
+		Daily.server_today = str(data.state.get("today", ""))
+		Daily.server_until = int(data.state.get("until", 0))
+		for d in data.sdays:
+			var day = _clean(data.sdays[d])
+			if day != null:
+				server_days[str(d)] = day
 	apply()
 
 
@@ -149,7 +158,38 @@ func shared(k: String) -> Dictionary:
 func apply() -> void:
 	Sim.apply_overrides(shared("units"))
 	Sim.apply_effects(shared("effects"))
-	Sprites.set_skins(shared("looks2"))
+	var looks = config().get("looks2")
+	Sprites.set_skins(shared("looks2") if is_admin() or not (looks is Dictionary) else looks)
+
+
+## Put in force the unit stats a board is played under. A board from the site's database brings
+## its own; anything else uses the published stats. The admin always plays under the working copy,
+## which is the point of an admin copy.
+func apply_day(day: Dictionary) -> void:
+	if is_admin():
+		apply()
+		return
+	var u = day.get("units")
+	var e = day.get("effects")
+	Sim.apply_overrides(u if u is Dictionary else shared("units"))
+	Sim.apply_effects(e if e is Dictionary else shared("effects"))
+
+
+## The key of a board under its own stats, leaving the stats now in force as they were.
+func key_for(day: Dictionary) -> String:
+	var defs = Sim.defs
+	var effects = Sim.effects
+	apply_day(day)
+	var k := Daily.key_of(day)
+	Sim.defs = defs
+	Sim.effects = effects
+	return k
+
+
+## What the site last said is in force apart from the days: featured levels and unit looks.
+func config() -> Dictionary:
+	var c = data.state.get("config")
+	return c if c is Dictionary else {}
 
 
 ## Write the admin's working copy into the game's own files. Only works when the game is run from its
@@ -202,7 +242,14 @@ func _clean(d):
 		for t in d.terrain:
 			if t is Dictionary and Sim.TERRAIN.has(t.get("k")):
 				ter.append({"k": str(t.k), "c": int(t.c), "r": int(t.r)})
-	return {"name": str(d.get("name", "Custom warband")), "blurb": str(d.get("blurb", "")), "enemies": en, "gold": int(d.get("gold", 0)), "terrain": ter}
+	var out := {"name": str(d.get("name", "Custom warband")), "blurb": str(d.get("blurb", "")), "enemies": en, "gold": int(d.get("gold", 0)), "terrain": ter}
+	# A board from the site's database carries the unit stats it was proven under, so it plays the
+	# same on any later day. Sim.apply_overrides and Sim.apply_effects ignore anything unknown.
+	if d.get("units") is Dictionary:
+		out["units"] = d.units
+	if d.get("effects") is Dictionary:
+		out["effects"] = d.effects
+	return out
 
 
 func get_scenario(date: String):
@@ -224,19 +271,44 @@ func del_scenario(date: String) -> void:
 var server_days := {}
 
 
-## The day the site's database holds for this date under the current rules, or null.
+## Keep a battle the site handed over. A day that has started never changes on the site, so it is
+## fetched once per device. Only the most recent ones are kept.
+func keep_server_day(date: String, day: Dictionary) -> void:
+	server_days[date] = day
+	data.sdays[date] = day
+	var dates: Array = data.sdays.keys()
+	dates.sort()
+	for d in dates.slice(0, maxi(0, dates.size() - 60)):
+		data.sdays.erase(d)
+	save()
+
+
+## Keep what the site said is in force: its date, when that day ends, featured levels and looks.
+func keep_state(today: String, until: int, cfg: Dictionary) -> void:
+	data.state = {"today": today, "until": until, "config": cfg}
+	Daily.server_today = today
+	Daily.server_until = until
+	save()
+	apply()
+
+
+## The day the site's database holds for this date, or null.
 func server_day(date: String):
 	return server_days.get(date)
 
 
+## A day shipped in the game's own files, as long as the battle code has not changed since.
 func bundled_day(date: String):
-	if str(bundled.get("rules", "")) != Daily.rules_key() or not (bundled.get("days") is Dictionary):
+	if not (bundled.get("days") is Dictionary) or not (bundled.days.get(date) is Dictionary):
 		return null
-	return _clean(bundled.days.get(date))
+	if int(bundled.days[date].get("v", -1)) != Sim.VERSION:
+		return null
+	return _clean(bundled.days[date])
 
 
-## The battle for a date from the best source this copy has: one the developer scheduled, then one
-## from the site's database, then one shipped in the game's files, and only then one made up on the spot.
+## The battle for a date from the best source this copy has: on an admin copy one scheduled in the
+## Scenarios tab, then one from the site's database, then one shipped in the game's files, and only
+## then one made up on the spot. Players get scheduled levels as ordinary days from the database.
 func day_for(date: String) -> Dictionary:
 	var c = get_scenario(date)
 	if c == null:
@@ -249,6 +321,10 @@ func day_for(date: String) -> Dictionary:
 func get_curated() -> Array:
 	var out: Array = []
 	var src := shared("curated")
+	# Players get the featured levels the site has in force. Each brings its own unit stats.
+	var live = config().get("curated")
+	if not is_admin() and live is Dictionary:
+		src = live
 	var ids := src.keys()
 	ids.sort()
 	for id in ids:

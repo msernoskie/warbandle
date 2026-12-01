@@ -6,3 +6,5 @@ godot/assets/ts/
 godot/templates/
 godot/export_slim/
 godot/data/days.sql
+godot/data/publish.sql
+tools/local.env

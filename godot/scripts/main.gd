@@ -8,7 +8,12 @@ var admin: UnitAdmin
 var challenges: Challenges
 var leaderboard: Leaderboard
 var pub_msg: Label
-var day_lbl: Label
+var day_pick: DatePicker
+var live_btn: Button
+var live_dlg: AcceptDialog
+var live_text: TextEdit
+var live_send: Button
+var live_poll: Timer
 var next_lbl: Label
 
 
@@ -27,8 +32,12 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 16)
 	v.add_child(head)
 	head.add_child(UI.label("Warbandle", 24, UI.GOLD))
-	day_lbl = UI.label("", 15)
-	head.add_child(day_lbl)
+	# The day being played. Any day that has started can be picked and played again.
+	day_pick = DatePicker.new()
+	day_pick.picked.connect(func(d: String):
+		play.show_day(d)
+		tabs.current_tab = 0)
+	head.add_child(day_pick)
 	if Store.is_admin() and not OS.has_feature("web"):
 		head.add_child(UI.button("Publish for players", func():
 			var err := Store.publish()
@@ -55,6 +64,17 @@ func _ready() -> void:
 	leaderboard = Leaderboard.new()
 	leaderboard.name = "Leaderboard"
 	tabs.add_child(leaderboard)
+	leaderboard.play.connect(func(d: String):
+		play.show_day(d)
+		tabs.current_tab = 0)
+	# The site's day and what is in force arriving (once a day per device) can change today's
+	# battle, the featured levels and the looks.
+	Net.state_arrived.connect(func():
+		challenges.rebuild()
+		if play.phase == "setup" and play.sandbox == null and play.challenge == null and play.picked == "" and play.date != Daily.today():
+			play.boot())
+	Net.want_state()
+	_add_live(head)
 	if Store.is_admin():
 		_add_admin()
 	elif Store.wants_admin_check():
@@ -138,7 +158,7 @@ func _ready() -> void:
 			if a.contains("="):
 				leaderboard.show_date(a.get_slice("=", 1))
 		if a == "--calendar":
-			leaderboard._open_cal.call_deferred()
+			leaderboard.picker._open_cal.call_deferred()
 	if OS.get_cmdline_user_args().has("--challenges"):
 		tabs.current_tab = challenges.get_index()
 
@@ -168,9 +188,78 @@ func _add_admin() -> void:
 
 func _tick() -> void:
 	var today := Daily.today()
-	if today != play.date and play.phase != "battle" and play.sandbox == null:
+	# A new day starting moves the player on to it, unless they are in a battle, a test, a featured
+	# level or an earlier day they chose.
+	if today != play.date and play.phase != "battle" and play.sandbox == null and play.challenge == null and play.picked == "":
 		play.boot()
-	day_lbl.text = "Day %d · %s" % [Daily.day_no(play.date), Daily.nice(play.date)]
-	var n := Time.get_time_dict_from_system()
-	var s: int = 86400 - (n.hour * 3600 + n.minute * 60 + n.second)
+	# Once the site's day has ended, ask it what is in force now.
+	Net.want_state()
+	if day_pick.date != play.date or day_pick.next_btn.disabled != (play.date >= today):
+		day_pick.set_date(play.date)
+	var s := Daily.secs_left()
 	next_lbl.text = "Next battle in %02d:%02d:%02d" % [s / 3600, (s / 60) % 60, s % 60]
+
+
+## Publish to live: only on a local admin copy that has the helper beside it (./run_admin.sh).
+## The helper checks every level, shows what would go out, and only then loads the site's database.
+## Changes start with tomorrow's battle. Nothing in the hosted game can publish.
+func _add_live(head: Control) -> void:
+	if not OS.has_feature("web") or not Store.is_admin() or (Store.hosted() and not Store._force_server):
+		return
+	live_btn = UI.button("Publish to live", _live_check)
+	live_btn.visible = false
+	head.add_child(live_btn)
+	head.move_child(live_btn, 2)
+	live_dlg = AcceptDialog.new()
+	live_dlg.title = "Publish to live"
+	live_dlg.ok_button_text = "Close"
+	live_text = TextEdit.new()
+	live_text.editable = false
+	live_text.custom_minimum_size = Vector2(760, 420)
+	live_dlg.add_child(live_text)
+	live_send = live_dlg.add_button("Send to live", true)
+	live_send.pressed.connect(_live_send)
+	add_child(live_dlg)
+	live_poll = Timer.new()
+	live_poll.wait_time = 1.5
+	live_poll.timeout.connect(_live_poll)
+	add_child(live_poll)
+	Net.local(HTTPClient.METHOD_GET, "/ping", "", func(code: int, _d: Dictionary):
+		live_btn.visible = code == 200)
+
+
+func _live_check() -> void:
+	var body := {}
+	for k in Store.SHARED:
+		body[k] = Store.data[k]
+	live_send.disabled = true
+	live_text.text = "Checking the levels. Each one is proven beatable, so this takes a minute or two..."
+	live_dlg.popup_centered()
+	Net.local(HTTPClient.METHOD_POST, "/check", JSON.stringify(body), func(code: int, d: Dictionary):
+		if code != 200:
+			live_text.text = "The helper did not accept that: %s" % str(d.get("error", code))
+			return
+		live_poll.start())
+
+
+func _live_send() -> void:
+	live_send.disabled = true
+	live_text.text += "\n\nSending to the live database..."
+	Net.local(HTTPClient.METHOD_POST, "/send", "{}", func(code: int, d: Dictionary):
+		if code != 200:
+			live_text.text += "\nThe helper did not accept that: %s" % str(d.get("error", code))
+			return
+		live_poll.start())
+
+
+func _live_poll() -> void:
+	Net.local(HTTPClient.METHOD_GET, "/job", "", func(code: int, d: Dictionary):
+		if code != 200:
+			live_poll.stop()
+			live_text.text += "\nLost contact with the helper."
+			return
+		live_text.text = str(d.get("text", ""))
+		live_text.scroll_vertical = live_text.get_line_count()
+		if not bool(d.get("running", false)):
+			live_poll.stop()
+			live_send.disabled = not bool(d.get("can_send", false)))

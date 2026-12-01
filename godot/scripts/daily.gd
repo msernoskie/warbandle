@@ -9,9 +9,40 @@ static func fmt(y: int, m: int, d: int) -> String:
 	return "%04d-%02d-%02d" % [y, m, d]
 
 
+## The hosted game's day is the site's day: it changes at midnight Eastern time for everyone, not
+## on each device's own clock. The site says what today is and when it ends (Net.want_state), and
+## those two values are kept here. Empty on the desktop and on a plain local copy.
+static var server_today := ""
+static var server_until := 0
+## Set on a hosted game, where the date must not come from the device's own time zone.
+static var eastern := false
+
+
 static func today() -> String:
+	if server_today != "" and int(Time.get_unix_time_from_system()) < server_until:
+		return server_today
+	if eastern:
+		# Not heard from the site yet, or its day has just ended: work the Eastern date out here.
+		# The site still refuses days that have not started, so a wrong clock opens nothing early.
+		var s := str(JavaScriptBridge.eval("new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date())"))
+		if s.length() == 10:
+			return s
 	var d := Time.get_date_dict_from_system()
 	return fmt(d.year, d.month, d.day)
+
+
+## Seconds until the next battle starts.
+static func secs_left() -> int:
+	var now := int(Time.get_unix_time_from_system())
+	if server_until > now:
+		return server_until - now
+	if eastern:
+		var t := str(JavaScriptBridge.eval("new Intl.DateTimeFormat('en-GB', {timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).format(new Date())"))
+		var p := t.split(":")
+		if p.size() == 3:
+			return 86400 - (int(p[0]) * 3600 + int(p[1]) * 60 + int(p[2]))
+	var n := Time.get_time_dict_from_system()
+	return 86400 - (n.hour * 3600 + n.minute * 60 + n.second)
 
 
 static func unix(date: String) -> int:

@@ -22,11 +22,13 @@ the root node, so nearly every change is a `.gd` edit.
 | `scripts/sprites.gd` (`Sprites`) | Built-in 8x8 pixel art and the optional Tiny Swords sheets (`SKINS`, `FX`). |
 | `scripts/book.gd` | The collapsible field guide on the right. |
 | `scripts/leaderboard.gd` | The Leaderboard tab: a day's clears, with a calendar to pick the day. |
+| `scripts/date_picker.gd` | The day picker (calendar) used in the header and the Leaderboard tab. |
 | `scripts/scenario_editor.gd`, `unit_admin.gd`, `challenges.gd` | Developer tabs and the curated challenges tab. |
 | `scripts/ui.gd` (`UI`) | Colours, the theme and small widget helpers. Use these instead of styling by hand. |
 | `tests/balance.gd` | Calibrates 14 days and checks determinism. |
 | `tools/generate.gd` | Generates coming days into `data/days.json`, each with a winning proof army. |
 | `tools/replay.gd` | Replays a Debug export and reports each unit's movement and first attack. |
+| `../tools/admin_server.py`, `../run_admin.sh` | Local admin copy with a "Publish to live" button: checks the working copy and loads the hosting site's database. |
 
 ## Commands
 
@@ -72,6 +74,12 @@ Flags after `--` (see the end of `main.gd`): `--demo`, `--terrain`, `--merge`, `
 - **The server trusts nothing the game sends.** `scripts/net.gd` is the only code that talks to
   it, and `docs/server-api.md` is the contract. Change both together, and test with
   `tools/mock_api.py` and `?server` on localhost.
+- **A level carries its own stats.** A day or featured level from the site's database has the
+  unit stat changes it was proven under (`units`, `effects`). Apply them with `Store.apply_day`
+  before playing it and use `Store.key_for` for its leaderboard key, not `Daily.key_of` alone.
+- **The hosted game's date comes from the site** (midnight Eastern for everyone): use
+  `Daily.today()`, never the system date directly. Nothing published may change a day that has
+  started.
 - GDScript is typed where practical and indented with tabs.
 - Work on a branch and open a pull request. Do not push to `main`.
 
@@ -88,6 +96,7 @@ Flags after `--` (see the end of `main.gd`): `--demo`, `--terrain`, `--merge`, `
 
 - The shared leaderboard only exists on the hosted game. Local and desktop copies keep scores on
   the device.
-- Nothing runs the day generation on a schedule.
+- Day generation on a schedule and publishing to a live site are the site owner's own setup
+  (`tools/days_sql.py`, `tools/admin_server.py`); a fresh clone has neither.
 - "Suggest gold" in the scenario editor is slow (about 10 seconds).
 - Bomb squad days calibrate to very low gold (3 to 5) because bombers are fragile.
