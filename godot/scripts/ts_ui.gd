@@ -249,3 +249,15 @@ static func thin_frame(slot_h: float) -> Array:
 		var k := slot_h / 6.0
 		_boxes[key] = [box("bar_small.png", 0, 0, 0, 0, Rect2i(), false, k), 8.0 * k, 10.0 * k, 19.0 * k]
 	return _boxes[key]
+
+
+## The folded paper banner, small, as the backing of the gold badge.
+static func banner(scale := 0.36) -> StyleBoxTexture:
+	var sb := box("banner.png", 0, 0, 0, 0, Rect2i(), true, scale)
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	# The paper itself starts well inside the left edge (the fold) and ends above the bottom curl.
+	sb.content_margin_left = 100.0 * scale * 0.62
+	sb.content_margin_right = 84.0 * scale * 0.5
+	sb.content_margin_top = 68.0 * scale * 0.42
+	sb.content_margin_bottom = 111.0 * scale * 0.62
+	return sb

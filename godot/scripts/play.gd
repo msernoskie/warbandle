@@ -425,7 +425,10 @@ func refresh() -> void:
 		while spent() > gold and not st.army.is_empty():
 			st.army.pop_back()
 			pick = -1
-	board.gold_text = "Scouting..." if gold < 0 else "%d gold left of %d" % [gold - spent(), gold]
+	# The badge shows what is left and the total, each with a coin; until the gold is known, a note.
+	board.gold_left = maxi(0, gold - spent()) if gold >= 0 else 0
+	board.gold_total = gold
+	board.gold_text = "Scouting..." if gold < 0 else ""
 	att_lbl.text = str(st.attempts)
 	best_lbl.text = ("%.2fs" % st.best) if st.won else "none"
 	start_btn.disabled = gold < 0 or (phase == "setup" and st.army.is_empty())

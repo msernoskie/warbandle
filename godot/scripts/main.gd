@@ -139,6 +139,11 @@ func _ready() -> void:
 		play.refresh()
 	if OS.get_cmdline_user_args().has("--merge"):
 		play.demo_merge()
+	# Test hook: half a second in, empty the army, so the gold badge can be seen counting back up.
+	if OS.get_cmdline_user_args().has("--gold-count"):
+		get_tree().create_timer(0.5).timeout.connect(func():
+			play.st.army.clear()
+			play.refresh())
 	if OS.get_cmdline_user_args().has("--units") and admin != null:
 		tabs.current_tab = admin.get_index()
 	if OS.get_cmdline_user_args().has("--units2") and admin != null:
