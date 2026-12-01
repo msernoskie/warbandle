@@ -226,17 +226,25 @@ func _draw() -> void:
 	var has_mana := mana_max > 0.0
 	var bh := 10.0
 	var mh := 5.0
+	var art := TsUi.on() and TsUi.tex("bar_big.png") != null and TsUi.tex("bar_small.png") != null
 	var top := -s / 2.0 - (bh + mh + 4.0 if has_mana else bh + 3.0)
+	if art:
+		# The framed bars are taller: the big frame for health, the thin one under it for mana.
+		top = -s / 2.0 - (bh + 20.0 if has_mana else bh + 8.0)
 	if bars and hp > 0.0:
 		var bw := maxf(s * 0.9, 46.0)
 		var x0 := -bw / 2.0
 		var font := ThemeDB.fallback_font
-		if TsUi.on() and TsUi.tex("bar_big.png") != null:
-			# The art pack's bar frame around the health slot. The mana strip tucks in under it.
+		var my := top + bh + 1.0
+		if art:
+			# The pack's thin bar for mana, drawn first so the health frame overlaps its top edge.
+			if has_mana:
+				var tf: Array = TsUi.thin_frame(mh)
+				my = top + bh + 3.0 + float(tf[1])
+				draw_style_box(tf[0], Rect2(x0 - float(tf[2]) + 2.0, my - float(tf[1]), bw + float(tf[2]) * 2.0 - 4.0, float(tf[3])))
+			# The pack's big bar frame around the health slot.
 			var fr: Array = TsUi.bar_frame(bh)
 			draw_style_box(fr[0], Rect2(x0 - float(fr[2]), top - float(fr[1]), bw + float(fr[2]) * 2.0, float(fr[3])))
-			if has_mana:
-				draw_rect(Rect2(x0 - 1, top + bh, bw + 2, mh + 2.0), Color("14121c"))
 		else:
 			draw_rect(Rect2(x0 - 1, top - 1, bw + 2, (bh + mh + 3.0) if has_mana else bh + 2.0), Color("14121c"))
 		draw_rect(Rect2(x0, top, bw, bh), Color("2a2230"))
@@ -251,7 +259,6 @@ func _draw() -> void:
 			draw_string_outline(font, Vector2(x0, top + bh - 1.5), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, 9, 3, Color(0, 0, 0, 0.85))
 			draw_string(font, Vector2(x0, top + bh - 1.5), ht, HORIZONTAL_ALIGNMENT_CENTER, bw, 9, Color.WHITE)
 		if has_mana:
-			var my := top + bh + 1.0
 			draw_rect(Rect2(x0, my, bw, mh), Color("2b2740"))
 			# The bar brightens for the last stretch, so a cast about to go off stands out.
 			draw_rect(Rect2(x0, my, bw * clampf(mana, 0.0, 1.0), mh), Color("d9c8ff") if mana >= 0.85 else Color("8d6be8"))
