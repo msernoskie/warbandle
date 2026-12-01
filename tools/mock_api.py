@@ -22,6 +22,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
         if u.path == "/api/warbandle/scores":
+            print("GET", self.path, flush=True)
             board, rules = q.get("board", [""])[0], q.get("rules", [""])[0]
             if rules == "":
                 # No rules given: the board this day was last played on, whatever rules that was.

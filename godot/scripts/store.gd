@@ -12,7 +12,7 @@ const PUB_PATH := "res://data/published.json"
 const DAYS_PATH := "res://data/days.json"
 const SHARED := ["scenarios", "units", "looks2", "effects", "curated"]
 
-var data := {"days": {}, "scenarios": {}, "units": {}, "gold": {}, "looks2": {}, "effects": {}, "curated": {}, "profile": {}, "scores": {}}
+var data := {"days": {}, "scenarios": {}, "units": {}, "gold": {}, "looks2": {}, "effects": {}, "curated": {}, "profile": {}, "scores": {}, "lb": {}}
 var pub := {}
 var bundled := {}
 

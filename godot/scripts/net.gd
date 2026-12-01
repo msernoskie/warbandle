@@ -22,9 +22,13 @@ signal day_arrived(date: String)
 signal day_board_changed(date: String)
 
 var base := ""
-## What the Leaderboard tab shows per date: {state: "loading" | "ok" | "failed", rows, rules}.
+## What the Leaderboard tab shows per date: {state: "loading" | "ok" | "failed", rows, rules, at}.
 ## rules is the battle rules those clears were made under, which may be older than this copy's.
+## at is when the rows came from the server (unix seconds). Boards that arrived are kept on the
+## device, so the server is asked for a date at most once per FRESH seconds, across reloads too.
 var day_boards := {}
+const FRESH := 3600
+const KEEP := 40
 ## Rows per board, keyed "slot:key": [{name, a, t}], best first, as the server sent them.
 var boards := {}
 
@@ -32,6 +36,16 @@ var boards := {}
 func _ready() -> void:
 	if Store.hosted():
 		base = str(JavaScriptBridge.eval("window.location.origin")) + "/api/warbandle"
+		var saved = Store.data.get("lb")
+		if saved is Dictionary:
+			for d in saved:
+				var b = saved[d]
+				if b is Dictionary and b.get("rows") is Array:
+					var rows: Array = []
+					for r in b.rows:
+						if r is Dictionary:
+							rows.append({"name": Store.clean_name(str(r.get("name", ""))), "a": int(r.get("a", 0)), "t": float(r.get("t", 0.0))})
+					day_boards[str(d)] = {"state": "ok", "rows": rows, "rules": str(b.get("rules", "")), "at": int(b.get("at", 0))}
 
 
 func active() -> bool:
@@ -74,6 +88,10 @@ func fetch_board(slot: String, key: String) -> void:
 		if code != 200 or not (d.get("rows") is Array):
 			return
 		boards[slot + ":" + key] = _rows(d)
+		# The Play tab asks for today's board when the game loads and after a post, so the
+		# Leaderboard tab gets that copy for free, with the player's own new clear in it.
+		if slot == Daily.today():
+			_keep_day_board(slot, boards[slot + ":" + key], key)
 		board_changed.emit())
 
 
@@ -90,27 +108,55 @@ func _rows(d: Dictionary) -> Array:
 ## tab. For an earlier day the server is asked without rules first: it answers with the board that
 ## day was actually played on, which survives later balance changes. A server that does not offer
 ## that yet refuses, and the request is made again with key.
+##
+## The server is only asked if this device has no copy of that date's board from the last hour.
 func fetch_day_board(date: String, key: String, exact: bool) -> void:
 	if not active():
 		return
 	var b: Dictionary = day_boards.get(date, {})
-	day_boards[date] = {"state": "loading", "rows": b.get("rows", []), "rules": b.get("rules", key)}
+	var now := int(Time.get_unix_time_from_system())
+	if b.get("state") == "loading":
+		return
+	if b.get("state") == "ok" and now - int(b.get("at", 0)) < FRESH and now >= int(b.get("at", 0)) and (not exact or str(b.get("rules", "")) == key):
+		return
+	var had: bool = b.get("state") == "ok"
+	day_boards[date] = {"state": "loading", "rows": b.get("rows", []), "rules": b.get("rules", key), "at": int(b.get("at", 0))}
+	var failed := func():
+		# Keep showing the copy this device already had, if any.
+		var cur: Dictionary = day_boards[date]
+		day_boards[date] = {"state": "ok" if had else "failed", "rows": cur.rows if had else [], "rules": cur.rules, "at": cur.at}
+		day_board_changed.emit(date)
 	var with_key := func():
 		_call(HTTPClient.METHOD_GET, "/scores?board=%s&rules=%s" % [date.uri_encode(), key.uri_encode()], "", func(code: int, d: Dictionary):
 			if code == 200 and d.get("rows") is Array:
-				day_boards[date] = {"state": "ok", "rows": _rows(d), "rules": key}
+				_keep_day_board(date, _rows(d), key)
 			else:
-				day_boards[date] = {"state": "failed", "rows": [], "rules": key}
-			day_board_changed.emit(date))
+				failed.call())
 	if exact:
 		with_key.call()
 		return
 	_call(HTTPClient.METHOD_GET, "/scores?board=%s" % date.uri_encode(), "", func(code: int, d: Dictionary):
 		if code == 200 and d.get("rows") is Array:
-			day_boards[date] = {"state": "ok", "rows": _rows(d), "rules": str(d.get("rules", key))}
-			day_board_changed.emit(date)
+			_keep_day_board(date, _rows(d), str(d.get("rules", key)))
+		elif code == 0:
+			failed.call()
 		else:
 			with_key.call())
+
+
+## Rows for a date arrived from the server: show them and remember them on this device.
+func _keep_day_board(date: String, rows: Array, rules: String) -> void:
+	day_boards[date] = {"state": "ok", "rows": rows, "rules": rules, "at": int(Time.get_unix_time_from_system())}
+	var out := {}
+	var dates := day_boards.keys()
+	dates.sort()
+	for d in dates.slice(maxi(0, dates.size() - KEEP)):
+		var b: Dictionary = day_boards[d]
+		if b.state == "ok":
+			out[d] = {"rows": b.rows, "rules": b.rules, "at": b.at}
+	Store.data["lb"] = out
+	Store.save()
+	day_board_changed.emit(date)
 
 
 func post(slot: String, key: String, name: String, attempts: int, best: float, army: Array) -> void:

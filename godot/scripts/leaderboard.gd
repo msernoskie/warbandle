@@ -86,7 +86,7 @@ func _ready() -> void:
 	Net.day_board_changed.connect(func(d: String):
 		if d == date:
 			_fill())
-	# Today's board is the one the Play tab posts to, so a new clear shows here straight away.
+	# Off a server the Play tab's clears land on this device, so today's board is redrawn from there.
 	Net.board_changed.connect(func():
 		if date == Daily.today() and is_visible_in_tree():
 			_fill())
@@ -123,10 +123,12 @@ func _fill() -> void:
 	var rows: Array = []
 	var state := "local"
 	var same_rules := true
+	var at := 0
 	if Net.active():
 		var b: Dictionary = Net.day_boards.get(date, {})
 		state = str(b.get("state", "loading"))
 		rows = b.get("rows", [])
+		at = int(b.get("at", 0))
 		same_rules = str(b.get("rules", key)) == key
 	else:
 		rows = Store.scores(date, key)
@@ -166,7 +168,9 @@ func _fill() -> void:
 	if state == "local":
 		lines.append("This copy of the game has no score server, so this only holds clears made on this device.")
 	elif state == "ok":
-		lines.append("Shared with everyone who plays here. Fewest tries wins, then the fastest clear.")
+		var mins := int((Time.get_unix_time_from_system() - at) / 60.0)
+		var when := "just now" if mins < 1 else ("1 minute ago" if mins == 1 else "%d minutes ago" % mins)
+		lines.append("Shared with everyone who plays here. Fewest tries wins, then the fastest clear. Updated %s; it checks for new scores once an hour." % when)
 	note.text = "\n".join(lines)
 
 
