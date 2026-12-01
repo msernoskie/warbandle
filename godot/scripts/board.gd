@@ -91,7 +91,7 @@ func _ready() -> void:
 	_g_total = UI.label("", 18, ink)
 	row.add_child(_g_left)
 	for l in [_g_of, _g_total]:
-		var coin := UI.tex_icon(TsUi.tex("coin.png"), 20) if TsUi.tex("coin.png") != null else null
+		var coin := UI.coin(18)
 		if coin != null:
 			_g_coins.append(coin)
 			row.add_child(coin)
