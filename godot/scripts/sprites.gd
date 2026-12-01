@@ -253,10 +253,15 @@ static func item_tex(kind: String) -> Texture2D:
 	return _cache[key]
 
 
+## Abilities drawn with an icon from the art pack when it is installed.
+const ABILITY_ICON := {"tank": "ui/shield.png", "brute": "ui/hammer.png"}
+
+
 static func ability_tex(type: String) -> Texture2D:
 	var key := "ability:" + type
 	if not _cache.has(key):
-		_cache[key] = _pixels(ABILITY_ART[type])
+		var art := str(ABILITY_ICON.get(type, ""))
+		_cache[key] = _load(art) if art != "" and have(art) else _pixels(ABILITY_ART[type])
 	return _cache[key]
 
 

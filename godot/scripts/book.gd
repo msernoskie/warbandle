@@ -4,11 +4,13 @@ extends PanelContainer
 ## and one page per topic. Choosing a chapter turns the page; the arrow at the bottom
 ## right turns back to the contents.
 
-const INK := Color("3b2a1a")
-const HEAD := Color("7a2a1a")
-const FADED := Color("7d6848")
-const PAPER := Color("ead9b5")
-const RULE := Color("b89b6a")
+## Ink on paper by default. With the art pack the page is its dark sheet with gold corners, and
+## the inks turn light to suit (set in _ready, before anything is drawn).
+static var INK := Color("3b2a1a")
+static var HEAD := Color("7a2a1a")
+static var FADED := Color("7d6848")
+static var PAPER := Color("ead9b5")
+static var RULE := Color("b89b6a")
 const NUMERALS := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"]
 const CHAPTERS := [
 	["today", "Today's Enemy", "Who you face, the ground you fight on, and your record."],
@@ -68,6 +70,11 @@ const TAB := 30.0
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(300, 0)
+	if TsUi.on():
+		INK = Color("ece6d8")
+		HEAD = Color("f4c64b")
+		FADED = Color("a9a3b8")
+		RULE = Color("8a7a4a")
 	var leather := StyleBoxFlat.new()
 	leather.bg_color = Color("4a2f1c")
 	leather.border_color = Color("2a190d")
@@ -127,6 +134,13 @@ func _ready() -> void:
 	paper.content_margin_top = 14
 	paper.content_margin_bottom = 10
 	sheet.add_theme_stylebox_override("panel", paper)
+	if TsUi.on():
+		var dark := TsUi.panel()
+		dark.content_margin_left = 22
+		dark.content_margin_right = 18
+		dark.content_margin_top = 18
+		dark.content_margin_bottom = 14
+		sheet.add_theme_stylebox_override("panel", dark)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)

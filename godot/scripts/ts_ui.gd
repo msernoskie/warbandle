@@ -210,3 +210,31 @@ static func recolour(file: String, ramp: Array) -> Texture2D:
 ## The pack's arrow in the help book's gold. Points right.
 static func gold_arrow() -> Texture2D:
 	return recolour("arrow.png", [Color("2a1c0c"), Color("8a5f1e"), Color("d9a53a"), Color("f4c64b"), Color("fff0b8")])
+
+
+## The sword, as a button that stretches sideways: hilt on the left, the words on the blade.
+## row picks the hilt colour: 0 blue, 1 red, 2 yellow, 3 purple, 4 black.
+static func sword(state: String, row := 0, scale := 0.5) -> StyleBoxTexture:
+	var sb := box("swords.png", 0, 0, 0, 0, Rect2i(0, row * 128, 448, 128), false, scale)
+	sb.content_margin_left = 105.0 * scale + 2.0
+	sb.content_margin_right = 92.0 * scale * 0.7
+	sb.content_margin_top = 0.0
+	sb.content_margin_bottom = 0.0
+	if state == "hover":
+		sb.modulate_color = Color(1.12, 1.12, 1.12)
+	elif state == "pressed":
+		sb.modulate_color = Color(0.82, 0.82, 0.86)
+	elif state == "disabled":
+		sb.modulate_color = Color(0.62, 0.62, 0.68, 0.7)
+	return sb
+
+
+## The frame of a health bar, sized so its slot is slot_h pixels tall. Returns [stylebox, the
+## border above the slot, the border beside it, the frame's full height].
+static func bar_frame(slot_h: float) -> Array:
+	var key := "bar|%s" % slot_h
+	if not _boxes.has(key):
+		# In the sheet the frame is 51 pixels tall with a 20 pixel slot 15 pixels down, 11 in from the side.
+		var k := slot_h / 20.0
+		_boxes[key] = [box("bar_big.png", 0, 0, 0, 0, Rect2i(), false, k), 15.0 * k, 11.0 * k, 51.0 * k]
+	return _boxes[key]

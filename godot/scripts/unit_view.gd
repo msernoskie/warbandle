@@ -231,10 +231,19 @@ func _draw() -> void:
 		var bw := maxf(s * 0.9, 46.0)
 		var x0 := -bw / 2.0
 		var font := ThemeDB.fallback_font
-		draw_rect(Rect2(x0 - 1, top - 1, bw + 2, (bh + mh + 3.0) if has_mana else bh + 2.0), Color("14121c"))
+		if TsUi.on() and TsUi.tex("bar_big.png") != null:
+			# The art pack's bar frame around the health slot. The mana strip tucks in under it.
+			var fr: Array = TsUi.bar_frame(bh)
+			draw_style_box(fr[0], Rect2(x0 - float(fr[2]), top - float(fr[1]), bw + float(fr[2]) * 2.0, float(fr[3])))
+			if has_mana:
+				draw_rect(Rect2(x0 - 1, top + bh, bw + 2, mh + 2.0), Color("14121c"))
+		else:
+			draw_rect(Rect2(x0 - 1, top - 1, bw + 2, (bh + mh + 3.0) if has_mana else bh + 2.0), Color("14121c"))
 		draw_rect(Rect2(x0, top, bw, bh), Color("2a2230"))
 		draw_rect(Rect2(x0, top, bw * clampf(hp_lag, 0.0, 1.0), bh), Color(1, 1, 1, 0.85))
 		draw_rect(Rect2(x0, top, bw * clampf(hp, 0.0, 1.0), bh), col.darkened(0.25))
+		# A lighter band along the top of the fill, as on the pack's own bar.
+		draw_rect(Rect2(x0, top + 1.0, bw * clampf(hp, 0.0, 1.0), 2.0), Color(1, 1, 1, 0.22))
 		if shield > 0.0:
 			draw_rect(Rect2(x0, top, bw * clampf(shield, 0.0, 1.0), 3), Color(1.0, 0.95, 0.7, 0.9))
 		var ht := "%d/%d" % [maxi(1, int(round(hp * hp_max))), int(hp_max)]
@@ -249,7 +258,7 @@ func _draw() -> void:
 		elif mana > 0.0:
 			# A lit bomber: its fuse burning down, as a thin strip under the health bar.
 			draw_rect(Rect2(x0, top + bh + 1.0, bw * clampf(mana, 0.0, 1.0), 3), Color("ff7a4a"))
-		top -= 3.0
+		top -= 8.0 if TsUi.on() else 3.0
 	if star == 2:
 		for i in 2:
 			var c := Vector2(-5.0 + i * 10.0, top - 5.0)
