@@ -139,6 +139,16 @@ func _ready() -> void:
 		play.refresh()
 	if OS.get_cmdline_user_args().has("--merge"):
 		play.demo_merge()
+	# Test hook: show the win overlay as it looks when a name can be posted.
+	if OS.get_cmdline_user_args().has("--win-overlay"):
+		play.res_title.text = "Victory"
+		play.res_title.add_theme_color_override("font_color", UI.WIN)
+		play.res_text.text = "Cleared in 8.95s on attempt 1."
+		play.name_note.text = "Enter a name to put this clear on the leaderboard."
+		play.name_row.show()
+		play.name_change.hide()
+		play.res_again.text = "Go for a faster clear"
+		play.result.show()
 	# Test hook: half a second in, empty the army, so the gold badge can be seen counting back up.
 	if OS.get_cmdline_user_args().has("--gold-count"):
 		get_tree().create_timer(0.5).timeout.connect(func():
