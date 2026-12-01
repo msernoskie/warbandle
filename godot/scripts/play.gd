@@ -348,6 +348,22 @@ func _ready() -> void:
 
 func _stat(parent: Node, title: String, col: Color) -> Label:
 	var v := VBoxContainer.new()
+	if TsUi.on() and TsUi.tex("paper.png") != null:
+		# With the art pack each figure sits on a slip of pale paper, in dark ink.
+		var slip := PanelContainer.new()
+		slip.add_theme_stylebox_override("panel", TsUi.slip())
+		slip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slip.custom_minimum_size = Vector2(96, 0)
+		v.add_theme_constant_override("separation", -2)
+		var cap := UI.label(title, 10, Color("7d6848"))
+		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(cap)
+		var num := UI.label("", 20, Color("3b2a1a"))
+		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(num)
+		slip.add_child(v)
+		parent.add_child(slip)
+		return num
 	v.add_child(UI.label(title, 11, UI.MUTED))
 	var l := UI.label("", 22, col)
 	v.add_child(l)
