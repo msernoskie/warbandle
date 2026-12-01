@@ -81,12 +81,13 @@ func _ready() -> void:
 		sb.content_margin_bottom = 2
 		_gold.add_theme_stylebox_override("panel", sb)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
+	# Each number hugs its coin; the word between the two pairs gets even room on both sides.
+	row.add_theme_constant_override("separation", 2)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_gold.add_child(row)
 	_g_left = UI.label("", 18, ink)
 	_g_left.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_g_left.custom_minimum_size = Vector2(22, 0)
 	_g_of = UI.label("", 14, ink)
 	_g_total = UI.label("", 18, ink)
 	row.add_child(_g_left)
@@ -128,7 +129,7 @@ func _sync_gold() -> void:
 	_g_total.visible = known
 	_g_left.visible = known
 	if known:
-		_g_of.text = " of " if not _g_coins.is_empty() else " gold left of "
+		_g_of.text = "  of  " if not _g_coins.is_empty() else " gold left of "
 		_g_total.text = str(gold_total)
 		_count_gold()
 	else:

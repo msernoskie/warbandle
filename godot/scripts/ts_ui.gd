@@ -259,8 +259,10 @@ static func banner(scale := 0.36) -> StyleBoxTexture:
 	var sb := box("banner.png", 0, 0, 0, 0, Rect2i(), true, scale)
 	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 	# The paper itself starts well inside the left edge (the fold) and ends above the bottom curl.
-	sb.content_margin_left = 100.0 * scale * 0.62
-	sb.content_margin_right = 84.0 * scale * 0.5
+	# Even room either side of the words, measured from the paper's own edges (the fold on the
+	# left stands a few pixels outside the sheet).
+	sb.content_margin_left = 100.0 * scale * 0.55
+	sb.content_margin_right = 84.0 * scale * 0.42
 	sb.content_margin_top = 68.0 * scale * 0.42
 	sb.content_margin_bottom = 111.0 * scale * 0.62
 	return sb
