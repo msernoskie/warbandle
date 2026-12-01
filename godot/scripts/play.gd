@@ -67,6 +67,7 @@ var last := {}
 var dbg: AcceptDialog
 var dbg_text: TextEdit
 var test_bar: HBoxContainer
+var brief: HBoxContainer
 var book: Book
 
 
@@ -99,11 +100,16 @@ func _ready() -> void:
 	test_bar.hide()
 	left.add_child(test_bar)
 
-	var brief := HBoxContainer.new()
-	brief.add_theme_constant_override("separation", 20)
+	# The briefing: the battle's name, attempts, best clear and the Start button. It is built here
+	# and the main screen moves it up into the header, so the battlefield gets that height.
+	brief = HBoxContainer.new()
+	brief.add_theme_constant_override("separation", 10)
+	brief.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_child(brief)
 	var bv := VBoxContainer.new()
 	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bv.add_theme_constant_override("separation", -3)
 	brief.add_child(bv)
 	eyebrow = UI.heading("TODAY'S BATTLE", 0)
 	name_lbl = UI.label("", 22, UI.FOE)
@@ -124,7 +130,8 @@ func _ready() -> void:
 	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
 	best_lbl = _stat(brief, "BEST CLEAR", UI.FG)
 	start_btn = UI.button("Start", _on_start)
-	start_btn.custom_minimum_size = Vector2(215, 52)
+	start_btn.custom_minimum_size = Vector2(200, 52)
+	start_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UI.sword(start_btn, 20)
 	brief.add_child(start_btn)
 
