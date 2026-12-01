@@ -221,8 +221,16 @@ func consume(animate: bool) -> void:
 					fz._play("attack")
 					_pop("!", fz.position + Vector2(0, -cell * 0.9), Color("ff5a4a"), 22)
 				"die":
-					_views[e.id].die()
-					_spawn_fx("dead", _views[e.id].position, cell * 1.7)
+					var dv: UnitView = _views[e.id]
+					dv.die()
+					_spawn_fx("dead", dv.position, cell * 1.7)
+					# When the skull has played out and the body is gone, a puff of dust is left.
+					var gone_at: Vector2 = dv.position
+					var skull: Array = Sprites.FX["dead"]
+					var wait := (float(int(skull[2]) * int(skull[3])) / float(skull[4])) if Sprites.fx_ok("dead") else 0.3
+					var dtw := _layer.create_tween()
+					dtw.tween_interval(wait - 0.1)
+					dtw.tween_callback(func(): _spawn_fx("dust", gone_at + Vector2(0, cell * 0.1), cell * 1.05, Color(1, 1, 1, 0.85)))
 				"atk":
 					var a: UnitView = _views[e.id]
 					var dir: Vector2 = Vector2(e.tx, e.ty) * cell - a.position

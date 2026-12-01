@@ -181,3 +181,32 @@ static func ribbon(row := 0, scale := 0.6) -> StyleBoxTexture:
 	sb.content_margin_top = 4.0
 	sb.content_margin_bottom = 10.0
 	return sb
+
+
+## A picture from the UI folder with its colours replaced: each pixel's brightness picks a colour
+## from ramp (darkest first), so the shading and the dark outline survive. Used to turn the pack's
+## green arrow into the gold of the help book.
+static func recolour(file: String, ramp: Array) -> Texture2D:
+	var key := "re|" + file
+	if not _tex.has(key):
+		if not Sprites.have("ui/" + file):
+			_tex[key] = null
+		else:
+			var img := _image(file)
+			for y in img.get_height():
+				for x in img.get_width():
+					var c := img.get_pixel(x, y)
+					if c.a <= 0.0:
+						continue
+					var v := clampf(c.get_luminance(), 0.0, 0.999) * float(ramp.size() - 1)
+					var i := int(v)
+					var out: Color = ramp[i].lerp(ramp[i + 1], v - float(i))
+					out.a = c.a
+					img.set_pixel(x, y, out)
+			_tex[key] = ImageTexture.create_from_image(img)
+	return _tex[key]
+
+
+## The pack's arrow in the help book's gold. Points right.
+static func gold_arrow() -> Texture2D:
+	return recolour("arrow.png", [Color("2a1c0c"), Color("8a5f1e"), Color("d9a53a"), Color("f4c64b"), Color("fff0b8")])

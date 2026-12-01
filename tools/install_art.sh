@@ -60,7 +60,8 @@ take "$FREE" "$F/Units/Blue Units/Archer/Arrow.png" "arrow.png"
 take "$FREE" "$F/Units/Blue Units/Monk/Heal_Effect.png" "fx/heal.png"
 take "$FREE" "$F/Particle FX/Dust_02.png" "fx/dust.png"
 take "$FREE" "$F/Particle FX/Explosion_01.png" "fx/explosion.png"
-take "$FREE" "$F/Particle FX/Fire_01.png" "fx/fire.png"
+take "$FREE" "$F/Particle FX/Fire_03.png" "fx/fire3.png"
+take "$FREE" "$F/Particle FX/Water Splash.png" "fx/splash.png"
 for i in 1 2 3 4; do
 	take "$FREE" "$F/Terrain/Decorations/Rocks/Rock$i.png" "rocks/rock$i.png"
 done
@@ -82,6 +83,7 @@ take "$FREE" "$U/Bars/BigBar_Fill.png" "ui/bar_big_fill.png"
 take "$FREE" "$U/Bars/SmallBar_Base.png" "ui/bar_small.png"
 take "$FREE" "$U/Bars/SmallBar_Fill.png" "ui/bar_small_fill.png"
 take "$FREE" "$U/Icons/Icon_03.png" "ui/coin.png"
+take "$FREE" "$U/Icons/Icon_07.png" "ui/arrow.png"
 take "$FREE" "$U/Cursors/Cursor_01.png" "ui/cursor.png"
 take "$FREE" "$U/Cursors/Cursor_02.png" "ui/cursor_hand.png"
 

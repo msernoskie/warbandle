@@ -40,6 +40,7 @@ var _turn: Node2D
 var _spin_r := 0.0
 var _spin_a := 0.0
 var _flame: Node2D = null
+var _frost: AnimatedSprite2D = null
 ## The pale chip behind the health bar. It trails the real value so a hit reads as a chunk falling away.
 var hp_lag := 1.0:
 	set(v):
@@ -120,7 +121,7 @@ func set_burning(on: bool) -> void:
 		if Sprites.fx_ok("fire"):
 			var fl := AnimatedSprite2D.new()
 			fl.sprite_frames = Sprites.fx_frames()
-			fl.scale = Vector2(_size * 1.3 / 64.0, _size * 1.3 / 64.0)
+			fl.scale = Vector2(_size * 1.55 / 64.0, _size * 1.55 / 64.0)
 			fl.play("fire")
 			_flame = fl
 		else:
@@ -130,7 +131,7 @@ func set_burning(on: bool) -> void:
 			still.scale = Vector2(_size * 0.6 / 8.0, _size * 0.6 / 8.0)
 			_flame = still
 		_flame.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_flame.position = Vector2(0, -_size * 0.25)
+		_flame.position = Vector2(0, -_size * 0.3)
 		add_child(_flame)
 	if _flame != null:
 		_flame.visible = on
@@ -161,6 +162,18 @@ func _process(delta: float) -> void:
 
 ## A chilled unit turns frosty blue.
 func set_chilled(on: bool) -> void:
+	# With the art pack, a slow water splash also laps around the unit's feet while it is chilled.
+	if on and _frost == null and Sprites.fx_ok("splash"):
+		_frost = AnimatedSprite2D.new()
+		_frost.sprite_frames = Sprites.fx_frames()
+		_frost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_frost.scale = Vector2(_size * 1.5 / 64.0, _size * 1.5 / 64.0)
+		_frost.position = Vector2(0, _size * 0.22)
+		_frost.modulate = Color(0.85, 0.95, 1.0, 0.9)
+		_frost.play("splash")
+		add_child(_frost)
+	if _frost != null:
+		_frost.visible = on
 	var c := Color(0.5, 0.78, 1.0) if on else _base_tint
 	if c == _tint:
 		return
