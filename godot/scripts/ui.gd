@@ -226,7 +226,7 @@ static func coin(font_size: int) -> Control:
 	var tex := TsUi.tex("coin.png")
 	if tex == null:
 		return null
-	var px := float(font_size) * 1.1
+	var px := float(font_size) * 0.95
 	var font := ThemeDB.fallback_font
 	# A label is as tall as the font's ascent plus descent; the digits stand on the line between.
 	var line := font.get_height(font_size)
@@ -242,8 +242,8 @@ static func coin(font_size: int) -> Control:
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# The drawing stops at row 56 of its 64 pixel square, so the picture is placed with that lower
 	# edge, not the square's, on the baseline (a touch under it, where the digits' outline ends).
-	t.size = Vector2(px, px) * (64.0 / 52.0)
-	t.position = Vector2((px - t.size.x) / 2.0, font.get_ascent(font_size) - t.size.y * (56.0 / 64.0) + float(font_size) * 0.1)
+	t.size = Vector2(px, px) * (64.0 / 56.0)
+	t.position = Vector2((px - t.size.x) / 2.0, font.get_ascent(font_size) - t.size.y * (56.0 / 64.0) + float(font_size) * 0.2)
 	holder.add_child(t)
 	return holder
 
