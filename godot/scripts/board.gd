@@ -246,11 +246,14 @@ func consume(animate: bool) -> void:
 					if el == 2:
 						ring = Color("7fd8ff")
 						tint = Color(0.55, 0.85, 1.0)
-					elif el == 0 and e.get("magic", false):
+					elif el == 0 and e.get("magic", false) and int(e.get("team", 1)) == 1:
 						ring = Color("b98cff")
 						tint = Color(0.75, 0.55, 1.0)
-					_fx.append({"p": Vector2(e.x, e.y) * cell, "r": float(e.r), "t": 0.0, "col": ring})
-					_spawn_fx("explosion", Vector2(e.x, e.y) * cell, float(e.r) * cell * 3.6, tint)
+					var hit_at: Vector2 = Vector2(e.x, e.y) * cell
+					_fx.append({"p": hit_at, "r": float(e.r), "t": 0.0, "col": ring})
+					_spawn_fx("explosion", hit_at, float(e.r) * cell * 3.6, tint)
+					if e.get("magic", false) and int(e.get("team", 1)) == 0 and el != 2:
+						_fire_tornado(hit_at, float(e.r) * cell * 2.6)
 	else:
 		for u: Sim.U in sim.units:
 			var v: UnitView = _views[u.id]
@@ -285,6 +288,39 @@ func _spawn_fx(anim: String, at: Vector2, px: float, tint: Color = Color.WHITE) 
 	var tw := a.create_tween()
 	tw.tween_interval(life)
 	tw.tween_callback(a.queue_free)
+
+
+## The mage's Meteor landing: three flame spirals, started a moment apart, each a little taller
+## and narrower than the last and every other one mirrored, so together they read as a twisting
+## column of fire. Without the effect sheet the explosion and its ring are all that show.
+func _fire_tornado(at: Vector2, px: float) -> void:
+	if not Sprites.fx_ok("flame"):
+		return
+	for i in 3:
+		var a := AnimatedSprite2D.new()
+		a.sprite_frames = Sprites.fx_frames()
+		a.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var k := px / 192.0
+		a.scale = Vector2(k * (1.0 - 0.18 * i), k * (1.0 + 0.22 * i))
+		a.flip_h = i == 1
+		a.position = at + Vector2(0, -cell * 0.22 * i)
+		a.z_index = 81 + i
+		a.modulate = Color(1, 1, 1, 0.0)
+		# Only the last, tallest spiral glows: all three glowing washed the red out to white.
+		if i == 2:
+			var mat := CanvasItemMaterial.new()
+			mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			a.material = mat
+		_layer.add_child(a)
+		var life := 11.0 / 16.0
+		var tw := a.create_tween()
+		tw.tween_interval(0.13 * i)
+		tw.tween_callback(func():
+			a.modulate.a = 0.95
+			a.play("flame"))
+		tw.tween_interval(life * 0.7)
+		tw.tween_property(a, "modulate:a", 0.0, life * 0.3)
+		tw.tween_callback(a.queue_free)
 
 
 func _pop(text: String, at: Vector2, col: Color, font_size: int) -> void:
@@ -424,6 +460,20 @@ func _draw() -> void:
 			draw_set_transform(Vector2(p.x, p.y + PAD_T) * cell, sim.tick * 0.45, Vector2(k2, k2))
 			draw_texture(Sprites.dynamite(), Vector2(-32, -32))
 			draw_set_transform(Vector2(0, PAD_T * cell), 0.0, Vector2.ONE)
+		elif p.magic:
+			# A spell in flight: a glowing ball with a short tail, so it can be followed. The
+			# player's mage throws fire; a Meteor is the larger one.
+			var mine := p.team == 0 and p.elem != 2
+			var core := Color("ffd35a") if mine else col.lightened(0.45)
+			var glow := Color("ff5a1e") if mine else col
+			var pos := Vector2(p.x, p.y) * cell
+			var back := (pos - Vector2(p.tx, p.ty) * cell).normalized()
+			var rad := cell * (0.2 if p.aoe > 0.0 else 0.11)
+			for j in 4:
+				draw_circle(pos + back * rad * 0.9 * float(j + 1), rad * (0.8 - 0.17 * j), Color(glow, 0.38 - 0.08 * j))
+			draw_circle(pos, rad * 1.6, Color(glow, 0.3))
+			draw_circle(pos, rad, glow)
+			draw_circle(pos, rad * 0.55, core)
 		else:
 			draw_rect(Rect2(p.x * cell - z / 2.0, p.y * cell - z / 2.0, z, z), col)
 	draw_string(ThemeDB.fallback_font, Vector2(0, 22), "%.2fs" % sim.time(), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 10, 16, Color("ece6d8"))
