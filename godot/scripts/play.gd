@@ -124,7 +124,7 @@ func _ready() -> void:
 	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
 	best_lbl = _stat(brief, "BEST CLEAR", UI.FG)
 	start_btn = UI.button("Start", _on_start)
-	start_btn.custom_minimum_size = Vector2(250, 52)
+	start_btn.custom_minimum_size = Vector2(215, 52)
 	UI.sword(start_btn, 20)
 	brief.add_child(start_btn)
 
@@ -236,8 +236,8 @@ func _ready() -> void:
 	act_lbl = UI.label("", 13, UI.MUTED, true)
 	# The hint keeps a fixed two-line box. Longer text is trimmed with an ellipsis (the full text is in
 	# the tooltip) so a changing message never resizes the row and with it the battlefield.
-	act_lbl.custom_minimum_size = Vector2(0, 96)
-	act_lbl.max_lines_visible = 5
+	act_lbl.custom_minimum_size = Vector2(0, 52)
+	act_lbl.max_lines_visible = 3
 	act_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	act_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	act_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -283,12 +283,28 @@ func _ready() -> void:
 	info_ab_lbl.clip_contents = true
 	info_ab_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Room for three lines, so the longest description fits even with the help book open.
-	info_ab_lbl.custom_minimum_size = Vector2(0, 50)
+	info_ab_lbl.custom_minimum_size = Vector2(0, 36)
+	info_ab_lbl.fit_content = true
 	info_ab_lbl.add_theme_font_size_override("normal_font_size", 12)
 	info_ab_lbl.add_theme_color_override("default_color", UI.ABILITY)
 	info_ab_lbl.meta_underlined = true
 	info_ab_lbl.meta_clicked.connect(func(meta): book.open_stat(str(meta)))
-	ih.add_child(info_ab_lbl)
+	# The description sits in its own box: a dark inset with a gold line.
+	var ab_box := PanelContainer.new()
+	ab_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ab_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var ab_sb := StyleBoxFlat.new()
+	ab_sb.bg_color = Color("2b303c") if TsUi.on() else Color(0.08, 0.07, 0.11, 0.6)
+	ab_sb.border_color = Color("b9973f") if TsUi.on() else Color("5f5880")
+	ab_sb.set_border_width_all(2)
+	ab_sb.set_corner_radius_all(5)
+	ab_sb.content_margin_left = 10
+	ab_sb.content_margin_right = 10
+	ab_sb.content_margin_top = 4
+	ab_sb.content_margin_bottom = 4
+	ab_box.add_theme_stylebox_override("panel", ab_sb)
+	ab_box.add_child(info_ab_lbl)
+	ih.add_child(ab_box)
 	info_tab1 = UI.button("1-STAR", _info_star.bind(1))
 	info_tab2 = UI.button("2-STAR", _info_star.bind(2))
 	for tb in [info_tab1, info_tab2]:
@@ -297,7 +313,7 @@ func _ready() -> void:
 		tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ih.add_child(tb)
 	info_stats = HBoxContainer.new()
-	info_stats.add_theme_constant_override("separation", 4 if TsUi.on() else 14)
+	info_stats.add_theme_constant_override("separation", 2 if TsUi.on() else 14)
 	ip[1].add_child(info_stats)
 
 	barracks.add_child(UI.label("UNITS", 11, UI.MUTED))
@@ -328,7 +344,7 @@ func _ready() -> void:
 		ib.icon = Sprites.item_tex(k)
 		ib.expand_icon = true
 		ib.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		ib.custom_minimum_size = Vector2(0, 70 if TsUi.on() else 62)
+		ib.custom_minimum_size = Vector2(0, 80 if TsUi.on() else 62)
 		ib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ib.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		ib.clip_text = true
@@ -353,7 +369,7 @@ func _stat(parent: Node, title: String, col: Color) -> Label:
 		var slip := PanelContainer.new()
 		slip.add_theme_stylebox_override("panel", TsUi.slip())
 		slip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		slip.custom_minimum_size = Vector2(96, 0)
+		slip.custom_minimum_size = Vector2(78, 0)
 		v.add_theme_constant_override("separation", -2)
 		var cap := UI.label(title, 10, Color("7d6848"))
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -493,7 +509,8 @@ func refresh() -> void:
 			act_lbl.text = "Three %ss ready to merge. Click one of them, then press Merge." % str(Sim.defs[ready].name).to_lower()
 			act_lbl.add_theme_color_override("font_color", UI.GOLD)
 		else:
-			act_lbl.text = "Drag a unit to move it. Click one to merge, split or inspect it. Right click sells."
+			# How to play lives in the help book; this line is only for what is happening now.
+			act_lbl.text = ""
 			act_lbl.add_theme_color_override("font_color", UI.MUTED)
 		_pulse(false)
 		merge_btn.disabled = true
@@ -564,6 +581,8 @@ func _render_info() -> void:
 	# Every stat comes from the unit's own 1-star or 2-star numbers. On the 2-star tab, whatever differs
 	# from the 1-star version is picked out.
 	var rows: Array = []
+	# On the paper slips the longer names are shortened so ten slips fit on one line.
+	var short := {"Atk speed": "Atk spd", "Magic res": "Mag res", "Mana / sec": "Mana/s"} if TsUi.on() else {}
 	for pair in [["Health", "hp"], ["Attack", "atk"], ["Atk speed", "aspd"], ["Defence", "def"], ["Magic res", "mr"], ["Mana", "mana"], ["Mana / sec", "mgen"], ["Range", "range"], ["Move", "speed"]]:
 		var val2 := Sim.star_stat(t, pair[1], star)
 		rows.append([pair[0], val2, not is_equal_approx(val2, Sim.star_stat(t, pair[1], 1)), pair[1]])
@@ -587,11 +606,11 @@ func _render_info() -> void:
 		cap.gui_input.connect(func(e: InputEvent):
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				book.open_stat(key))
-		var cl := UI.label(str(row[0]).to_upper(), 10, Color("7d6848") if paper else UI.MUTED)
+		var cl := UI.label(str(short.get(row[0], row[0])).to_upper(), 9 if paper else 10, Color("7d6848") if paper else UI.MUTED)
 		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cap.add_child(cl)
 		if TsUi.tex("info.png") != null:
-			var mark := UI.tex_icon(TsUi.tex("info.png"), 11)
+			var mark := UI.tex_icon(TsUi.tex("info.png"), 10)
 			mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -608,11 +627,11 @@ func _render_info() -> void:
 		v.add_child(num)
 		if paper:
 			var slip := PanelContainer.new()
-			var sb := TsUi.slip()
-			sb.content_margin_left = 6.0
-			sb.content_margin_right = 6.0
-			sb.content_margin_top = 3.0
-			sb.content_margin_bottom = 4.0
+			var sb := TsUi.slip(0.4)
+			sb.content_margin_left = 3.0
+			sb.content_margin_right = 3.0
+			sb.content_margin_top = 2.0
+			sb.content_margin_bottom = 2.0
 			slip.add_theme_stylebox_override("panel", sb)
 			slip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			slip.add_child(v)

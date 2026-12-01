@@ -73,7 +73,7 @@ func _ready() -> void:
 	if TsUi.on():
 		INK = Color("ece6d8")
 		HEAD = Color("f4c64b")
-		FADED = Color("a9a3b8")
+		FADED = Color("d8d2c2")
 		RULE = Color("8a7a4a")
 	var leather := StyleBoxFlat.new()
 	leather.bg_color = Color("4a2f1c")
@@ -451,7 +451,7 @@ func _render() -> void:
 			_entry(null, "Chilled", "A chilled unit moves and attacks %s%% slower for %s seconds and turns frosty blue. Being hit again restarts the clock." % [Sim._n(Sim.ev("chill", "pct")), Sim._n(Sim.ev("chill", "secs"))])
 			_entry(null, "Fire and bombers", "A bomber that burns for %s seconds without a break explodes where it stands, and its blast hurts its own side too." % Sim._n(Sim.ev("burn", "detonate")))
 		"how":
-			_entry(null, "Hire and place", "Pick a unit on the left, then click a square in the blue zone. Drag a placed unit to move it, or onto another to swap them. Click one to select it. Right click sells it.")
+			_entry(null, "Hire and place", "Pick a unit on the left, then click a square in the blue zone. Drag a placed unit to move it, or onto another to swap them. Click one to select it, to merge or split it, or to see its stats. Right click sells it.")
 			_entry(null, "Merge", "Own three of the same unit? Select one and press Merge to fuse them into a 2-star. Split undoes it. Three bodies or one strong one is your call.")
-			_entry(null, "Fight", "Press Start Battle and watch. Kill every enemy within 45 seconds to win. The same army in the same squares always fights the same way, so adjust and try again.")
+			_entry(null, "Fight", "Press Start and watch. Kill every enemy within 45 seconds to win. The same army in the same squares always fights the same way, so adjust and try again.")
 			_entry(null, "Score", "Fewest attempts to a first win ranks highest, then the fastest clear. A new enemy arrives at midnight.")

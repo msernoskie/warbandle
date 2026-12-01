@@ -267,9 +267,9 @@ static func banner(scale := 0.36) -> StyleBoxTexture:
 
 
 ## A slip of the pale paper, for a small figure with a caption (attempts, best clear).
-static func slip() -> StyleBoxTexture:
-	# The whole of each torn-edged piece at half size: cutting the pieces down left seams.
-	var sb := box("paper.png", 0, 0, 0, 0, Rect2i(), true, 0.5)
+static func slip(scale := 0.5) -> StyleBoxTexture:
+	# The whole of each torn-edged piece, scaled down: cutting the pieces down left seams.
+	var sb := box("paper.png", 0, 0, 0, 0, Rect2i(), true, scale)
 	sb.content_margin_left = 14.0
 	sb.content_margin_right = 14.0
 	sb.content_margin_top = 5.0
