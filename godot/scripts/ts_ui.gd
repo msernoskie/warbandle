@@ -277,3 +277,25 @@ static func slip(scale := 0.5) -> StyleBoxTexture:
 	sb.content_margin_top = 5.0
 	sb.content_margin_bottom = 6.0
 	return sb
+
+
+## A small ribbon with pointed ends, for a section heading. row picks the colour as in ribbon().
+static func tag(row := 0, scale := 0.42) -> StyleBoxTexture:
+	var sb := box("ribbons_small.png", 0, 0, 0, 0, Rect2i(0, row * 128 + 64, 320, 64), false, scale)
+	sb.content_margin_left = 62.0 * scale * 0.6
+	sb.content_margin_right = 62.0 * scale * 0.6
+	sb.content_margin_top = 3.0
+	sb.content_margin_bottom = 4.0
+	return sb
+
+
+## The wooden table filled in, as the backing that holds one group of cards together.
+static func tray() -> StyleBoxTexture:
+	var sb := box("wood.png", 34, 30, 34, 44)
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	sb.content_margin_left = 9.0
+	sb.content_margin_right = 9.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 16.0
+	return sb
