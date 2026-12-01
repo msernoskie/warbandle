@@ -253,7 +253,8 @@ static func fill_card(b: Button, pic: Control, title: String, title_col: Color, 
 	else:
 		top.add_child(label("%d gold" % cost, 14, GOLD))
 	# The second line may wrap to two lines on a tall card; anything longer is trimmed.
-	var sl := label(sub, 12, sub_col)
+	# On the art pack's slate cards the soft lavender is too faint, so the second line is paler.
+	var sl := label(sub, 12, Color("e2def0") if TsUi.on() and sub_col == MUTED else sub_col)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sl.max_lines_visible = 2
 	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
