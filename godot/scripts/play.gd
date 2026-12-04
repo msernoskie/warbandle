@@ -132,7 +132,18 @@ func _ready() -> void:
 		name_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		eyebrow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	blurb_lbl = UI.label("", 14, UI.MUTED, true)
-	bv.add_child(eyebrow)
+	if TsUi.on():
+		# The tag rides a few pixels higher than the stack would put it, without making the stack
+		# any taller: the holder gives back at the bottom what it takes at the top.
+		var lift := MarginContainer.new()
+		lift.add_theme_constant_override("margin_top", -5)
+		lift.add_theme_constant_override("margin_bottom", 5)
+		lift.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		lift.z_index = 3
+		lift.add_child(eyebrow)
+		bv.add_child(lift)
+	else:
+		bv.add_child(eyebrow)
 	bv.add_child(name_lbl)
 	bv.add_child(blurb_lbl)
 	# The briefing lives in the book (Today's Enemy) to leave the board more room.
