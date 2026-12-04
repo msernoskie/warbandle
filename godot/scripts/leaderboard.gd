@@ -18,6 +18,84 @@ var grid: GridContainer
 var note: Label
 
 
+## Rows to show in place of the real ones (a test hook, to see the tab with a full board).
+var demo: Array = []
+var list: VBoxContainer
+## Column widths of the dressed board: rank, tries, best time. The name takes what is left.
+const COLS := [86.0, 110.0, 130.0]
+
+
+func _art() -> bool:
+	return TsUi.on() and TsUi.tex("paper.png") != null and TsUi.tex("ribbons_small.png") != null
+
+
+## One cell of a row or of the headings, at its column's width.
+func _cell(c: Control, width: float) -> Control:
+	if width > 0.0:
+		c.custom_minimum_size.x = width
+	else:
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return c
+
+
+## The board dressed in the art pack: column headings on small ribbons, then one slip of pale
+## paper per player in dark ink. The first three places carry their rank on a coloured ribbon
+## (gold, blue, red) and the player's own slip is tinted gold.
+func _fill_art(rows: Array, me: String) -> void:
+	UI.clear(list)
+	if rows.is_empty():
+		return
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	var pad := Control.new()
+	pad.custom_minimum_size.x = 6
+	head.add_child(pad)
+	var names := ["RANK", "NAME", "TRIES", "BEST TIME"]
+	var widths := [COLS[0], 0.0, COLS[1], COLS[2]]
+	for i in 4:
+		var holder := HBoxContainer.new()
+		holder.add_child(UI.heading(names[i], 0))
+		head.add_child(_cell(holder, widths[i]))
+	list.add_child(head)
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var slip := PanelContainer.new()
+		var sb := TsUi.slip(0.5)
+		sb.content_margin_left = 16.0
+		sb.content_margin_right = 16.0
+		sb.content_margin_top = 3.0
+		sb.content_margin_bottom = 5.0
+		slip.add_theme_stylebox_override("panel", sb)
+		var mine := me != "" and str(r.name).to_lower() == me
+		if mine:
+			slip.self_modulate = Color(1.0, 0.9, 0.55)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		slip.add_child(row)
+		var ink := Color("3b2a1a")
+		var rank := UI.label(str(i + 1), 17, ink)
+		var rank_box := HBoxContainer.new()
+		if i < 3:
+			# Gold, blue and red ribbons for first, second and third.
+			rank.add_theme_stylebox_override("normal", TsUi.tag([2, 0, 1][i], 0.46))
+			rank.add_theme_color_override("font_color", Color("fbf7ea"))
+			rank.add_theme_color_override("font_outline_color", Color("1d2b3a"))
+			rank.add_theme_constant_override("outline_size", 4)
+			rank.add_theme_font_size_override("font_size", 14)
+		else:
+			rank.custom_minimum_size.x = 30
+			rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rank.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rank_box.add_child(rank)
+		row.add_child(_cell(rank_box, COLS[0]))
+		var nl := UI.label(str(r.name) + ("   (you)" if mine else ""), 17, ink)
+		nl.clip_text = true
+		row.add_child(_cell(nl, 0.0))
+		row.add_child(_cell(UI.label(str(int(r.a)), 17, ink), COLS[1]))
+		row.add_child(_cell(UI.label("%.2fs" % float(r.t), 17, ink), COLS[2]))
+		list.add_child(slip)
+
+
 func _ready() -> void:
 	add_theme_constant_override("separation", 10)
 	picker = DatePicker.new()
@@ -42,7 +120,20 @@ func _ready() -> void:
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 28)
 	grid.add_theme_constant_override("v_separation", 6)
-	scroll.add_child(grid)
+	# With the art pack the board is a stack of paper slips under ribbon headings (see _fill_art);
+	# without it, the plain grid.
+	list = VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	list.custom_minimum_size = Vector2(700, 0)
+	list.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	scroll.add_child(list if _art() else grid)
+	if _art():
+		title.add_theme_stylebox_override("normal", TsUi.ribbon(1, 0.62))
+		title.add_theme_font_size_override("font_size", 17)
+		title.add_theme_color_override("font_color", Color("fff3e0"))
+		title.add_theme_color_override("font_outline_color", Color("3a1420"))
+		title.add_theme_constant_override("outline_size", 5)
+		title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	note = UI.label("", 13, UI.MUTED, true)
 	add_child(note)
 
@@ -102,11 +193,15 @@ func _fill() -> void:
 	sub.text = "  ·  ".join(bits)
 	sub.visible = sub.text != ""
 
+	if not demo.is_empty():
+		rows = demo
+	var me := Store.player_name().to_lower()
+	if _art():
+		_fill_art(rows, me)
 	UI.clear(grid)
 	if not rows.is_empty():
 		for h in ["#", "Name", "Tries", "Best time"]:
 			grid.add_child(UI.label(h, 13, UI.MUTED))
-	var me := Store.player_name().to_lower()
 	for i in rows.size():
 		var r: Dictionary = rows[i]
 		var col: Color = UI.GOLD if me != "" and str(r.name).to_lower() == me else UI.FG

@@ -126,7 +126,9 @@ static func tray() -> Array:
 ## Without the art it is the plain gold button.
 ## spill lets the drawing stand that many pixels above and below the button's own box, so a big
 ## sword does not make its row taller.
-static func sword(b: Button, font_size: int, scale := 0.5, spill := 0.0) -> void:
+## centred puts the words in the middle of the whole sword, hilt included, for a sword that
+## hangs under something it should line up with; otherwise they sit in the middle of the blade.
+static func sword(b: Button, font_size: int, scale := 0.5, spill := 0.0, centred := false) -> void:
 	if not TsUi.on() or TsUi.tex("swords.png") == null:
 		style(b, GOLD, Color("221a05"), font_size)
 		return
@@ -134,6 +136,8 @@ static func sword(b: Button, font_size: int, scale := 0.5, spill := 0.0) -> void
 		var sb := TsUi.sword("pressed" if st == "hover_pressed" else st, 0, scale)
 		sb.expand_margin_top = spill
 		sb.expand_margin_bottom = spill
+		if centred:
+			sb.content_margin_right = sb.content_margin_left
 		b.add_theme_stylebox_override(st, sb)
 	# The words on the blade are lettered like every other button: light, with a dark edge.
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:

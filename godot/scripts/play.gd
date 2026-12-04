@@ -147,7 +147,7 @@ func _ready() -> void:
 		eyebrow.z_index = 3
 		name_lbl.z_index = 2
 		start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		UI.sword(start_btn, 26, 0.56, 16.0)
+		UI.sword(start_btn, 26, 0.56, 16.0, true)
 	else:
 		UI.sword(start_btn, 24)
 	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
@@ -182,6 +182,12 @@ func _ready() -> void:
 	if TsUi.on() and Scenery.available():
 		scenery = Scenery.new()
 		scenery.set_anchors_preset(Control.PRESET_FULL_RECT)
+		# Held a few pixels inside the space, so no grass or leaf shows past the frame's outer
+		# edge (the frame's rim sits a little inside its own corners).
+		scenery.offset_left = 5
+		scenery.offset_top = 6
+		scenery.offset_right = -5
+		scenery.offset_bottom = -4
 		field.add_child(scenery)
 	arc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	field.add_child(arc)
