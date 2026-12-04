@@ -87,6 +87,9 @@ func _ready() -> void:
 	tabs.add_child(play)
 	# The briefing (name, attempts, best clear, Start) moves from the Play tab into the header.
 	play.brief.reparent(head)
+	# The briefing lines itself up with the battlefield, so it follows the battlefield's space
+	# the moment that moves (the help book opening or closing), not a second later.
+	play.field.item_rect_changed.connect(_place_corner)
 	# The hint (what the last click did) moves into the empty middle of the tab bar, just above
 	# the battlefield. There it is outside the layout, so no message can resize anything.
 	play.act_lbl.reparent(self)
@@ -345,6 +348,12 @@ func _place_corner() -> void:
 		var head := play.brief.get_parent() as Control
 		var grass_right := play.field.global_position.x + play.field.size.x - (31.0 if TsUi.on() else 0.0)
 		var want := maxf(0.0, head.global_position.x + head.size.x - grass_right - 10.0)
+		# Never by more than the header has to spare on the narrowest screen the game lays out
+		# for (1280 wide): with the help book open the header is nearly full, and a wider spacer
+		# would make the layout's minimum wider than that screen. Then the slips sit as far left
+		# as they can, a little short of the grass edge.
+		var others := head.get_combined_minimum_size().x - play.brief_pad.custom_minimum_size.x
+		want = minf(want, maxf(0.0, 1280.0 - 20.0 - others))
 		if absf(play.brief_pad.custom_minimum_size.x - want) > 0.5:
 			play.brief_pad.custom_minimum_size.x = want
 	corner.reset_size()
