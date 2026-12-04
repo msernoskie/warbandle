@@ -249,6 +249,10 @@ func _clean(d):
 		out["units"] = d.units
 	if d.get("effects") is Dictionary:
 		out["effects"] = d.effects
+	# The battle code version the board's gold was proven under, kept so a later build with
+	# different battle rules can tell the gold no longer fits (see server_day).
+	if d.has("v"):
+		out["v"] = int(d.v)
 	return out
 
 
@@ -293,8 +297,14 @@ func keep_state(today: String, until: int, cfg: Dictionary) -> void:
 
 
 ## The day the site's database holds for this date, or null.
+## A day proven under other battle rules than this build plays by is not offered: its gold was
+## worked out for different fights. The game then falls back to the days in its own files, or
+## works one out on the spot. (Days stored before the version was recorded were all made under 27.)
 func server_day(date: String):
-	return server_days.get(date)
+	var d = server_days.get(date)
+	if d is Dictionary and int(d.get("v", 27)) != Sim.VERSION:
+		return null
+	return d
 
 
 ## A day shipped in the game's own files, as long as the battle code has not changed since.
