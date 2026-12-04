@@ -246,11 +246,57 @@ static func _pixels(rows: Array) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
+## Item pictures made from the art pack when it is installed: [file, the part of the sheet to use,
+## colours to remap its brightness onto (darkest first), or none to keep its own colours].
+## The pack has no potions, so the nearest things stand in: meat heals, a spell orb turned blue is
+## mana, a flame is fire, and a gold crystal turned pale blue is ice.
+const ITEM_ICON := {
+	"health": ["items/meat.png", Rect2i(0, 0, 64, 64), []],
+	"mana": ["items/orb.png", Rect2i(0, 0, 128, 128), ["0b1a3a", "1f4fa0", "3f8fe0", "8fd0ff", "eaf8ff"]],
+	"fire": ["fx/fire3.png", Rect2i(192, 0, 64, 64), ["5a0c06", "b81a10", "e8421a", "ff7a1e", "ffb23c"]],
+	"ice": ["items/crystal.png", Rect2i(0, 0, 128, 128), ["0e2c48", "1b5a92", "3a8fd0", "74c4f2", "b8e8ff"]],
+}
+
+
 static func item_tex(kind: String) -> Texture2D:
 	var key := "item:" + kind
 	if not _cache.has(key):
-		_cache[key] = _pixels(ITEM_ART[kind])
+		var art = _item_art(kind)
+		_cache[key] = art if art != null else _pixels(ITEM_ART[kind])
 	return _cache[key]
+
+
+## One item picture from the art pack, cut down to what is drawn, recoloured if asked, and set in
+## the middle of a square so it sits evenly wherever an icon goes. Null without the art.
+static func _item_art(kind: String):
+	if not ITEM_ICON.has(kind) or not have(str(ITEM_ICON[kind][0])):
+		return null
+	var spec: Array = ITEM_ICON[kind]
+	var sheet := _load(str(spec[0])).get_image()
+	if sheet.is_compressed():
+		sheet.decompress()
+	sheet.convert(Image.FORMAT_RGBA8)
+	var img := sheet.get_region(spec[1])
+	var used := img.get_used_rect()
+	if used.size.x <= 0 or used.size.y <= 0:
+		return null
+	img = img.get_region(used)
+	var ramp: Array = spec[2]
+	if not ramp.is_empty():
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				if c.a <= 0.0:
+					continue
+				var v := clampf(c.get_luminance(), 0.0, 0.999) * float(ramp.size() - 1)
+				var i := int(v)
+				var out: Color = Color(str(ramp[i])).lerp(Color(str(ramp[i + 1])), v - float(i))
+				out.a = c.a
+				img.set_pixel(x, y, out)
+	var side := maxi(img.get_width(), img.get_height()) + 2
+	var sq := Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
+	sq.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i((side - img.get_width()) / 2, (side - img.get_height()) / 2))
+	return ImageTexture.create_from_image(sq)
 
 
 ## Abilities drawn with an icon from the art pack when it is installed.
