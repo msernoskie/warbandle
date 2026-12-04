@@ -193,18 +193,38 @@ func _render() -> void:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_pressed = d == date
-		b.text = "%d%s\n%s" % [int(d.substr(8, 2)), " today" if d == today else "", str(s.name) if s != null else str(Daily.gen_day(d).name)]
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.clip_text = true
-		b.custom_minimum_size = Vector2(58, 66)
+		b.custom_minimum_size = Vector2(58, 74)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 11)
+		b.clip_contents = true
 		UI.compact(b)
-		if s != null:
-			b.add_theme_color_override("font_color", UI.GOLD)
-			b.add_theme_color_override("font_pressed_color", UI.GOLD)
-		elif d < today:
+		UI.card(b)
+		# The tile's words are laid out by hand inside the tile's face: the day number at the top
+		# left, the battle's name under it, wrapped and trimmed. As button text they ran over the
+		# drawn border and sat at a different height on every tile.
+		var box := VBoxContainer.new()
+		box.set_anchors_preset(Control.PRESET_FULL_RECT)
+		box.offset_left = 7
+		box.offset_top = 6
+		box.offset_right = -5
+		box.offset_bottom = -8
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_theme_constant_override("separation", 0)
+		b.add_child(box)
+		var num := UI.label("%d%s" % [int(d.substr(8, 2)), "  today" if d == today else ""], 12, UI.GOLD if d == today else UI.FG)
+		num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		num.clip_text = true
+		box.add_child(num)
+		var nm := UI.label(str(s.name) if s != null else str(Daily.gen_day(d).name), 9, UI.GOLD if s != null else Color("dcd8ea"), true)
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		nm.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		nm.max_lines_visible = 3
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nm.add_theme_constant_override("line_spacing", -2)
+		# Whole words only: a long word is not split across two lines.
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD
+		box.add_child(nm)
+		b.tooltip_text = "%s: %s" % [Daily.nice(d), nm.text]
+		if d < today:
 			b.modulate.a = 0.5
 		b.pressed.connect(open.bind(d))
 		cal.add_child(b)
