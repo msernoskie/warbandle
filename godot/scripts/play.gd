@@ -749,15 +749,49 @@ func _render_info() -> void:
 		else:
 			info_stats.add_child(v)
 	info_ab_icon.texture = Sprites.ability_tex(t)
-	var plain := "%s: %s" % [d.ability, Sim.ability_desc(t, m)]
-	info_ab_lbl.tooltip_text = plain
-	# Numbers in white like the stats below; AD links to its entry in the help book.
+	var desc := Sim.ability_desc(t, m)
+	info_ab_lbl.tooltip_text = "%s: %s" % [d.ability, desc]
+	info_ab_lbl.text = "[color=#%s]%s:[/color] %s" % [ABILITY_NAME.to_html(false), d.ability, _ability_rich(desc)]
+
+
+## The colour of an ability's name where its description is written out, so the name stands apart.
+const ABILITY_NAME := Color("ffb86b")
+## Words in an ability's description that name a stat, and the help book entry each opens
+## (Book.STAT_ENTRY). Longer phrases come first so "max health" is not read as just "health".
+const STAT_WORDS := [
+	["attack speed", "aspd"], ["magic resist", "mr"], ["magic damage", "md"], ["physical damage", "atk"],
+	["max health", "hp"], ["health", "hp"], ["defence", "def"], ["attack", "atk"], ["mana", "mana"],
+	["AD", "atk"], ["MD", "md"],
+]
+
+
+## An ability's description as rich text: numbers in white like the stats below it, and every
+## mention of a stat underlined and clickable, opening the help book at that stat.
+func _ability_rich(desc: String) -> String:
 	var white := UI.FG.to_html(false)
+	var words: Array = []
+	for w in STAT_WORDS:
+		words.append(str(w[0]))
 	var rx := RegEx.new()
-	rx.compile("\\d+(\\.\\d+)?%?")
-	var rich := rx.sub(plain, "[color=#%s]$0[/color]" % white, true)
-	# AD and MD each link to their own entry in the help book.
-	info_ab_lbl.text = rich.replace(" AD)", " [url=atk][color=#%s]AD[/color][/url])" % white).replace(" MD)", " [url=md][color=#%s]MD[/color][/url])" % white)
+	# One pass over the text, so a link is never put inside another tag: either a number or a
+	# stat word. AD and MD match as written; the other words match in any case.
+	rx.compile("(\\d+(?:\\.\\d+)?%?)|\\b(AD|MD)\\b|(?i)\\b(" + "|".join(words.slice(0, words.size() - 2)) + ")\\b")
+	var out := ""
+	var at := 0
+	for m in rx.search_all(desc):
+		out += desc.substr(at, m.get_start() - at)
+		var hit := m.get_string()
+		if m.get_string(1) != "":
+			out += "[color=#%s]%s[/color]" % [white, hit]
+		else:
+			var key := ""
+			for w in STAT_WORDS:
+				if str(w[0]).to_lower() == hit.to_lower():
+					key = str(w[1])
+					break
+			out += "[url=%s]%s[/url]" % [key, hit]
+		at = m.get_end()
+	return out + desc.substr(at)
 
 
 func _ones(t: String) -> int:
