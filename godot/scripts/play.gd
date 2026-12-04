@@ -68,6 +68,9 @@ var dbg: AcceptDialog
 var dbg_text: TextEdit
 var test_bar: HBoxContainer
 var brief: HBoxContainer
+var brief_pad: Control
+## The battlefield's whole space (meadow and frame), for lining other things up with it.
+var field: Control
 var _glow: Panel
 var _glow_tw: Tween
 var book: Book
@@ -152,6 +155,10 @@ func _ready() -> void:
 		UI.sword(start_btn, 24)
 	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
 	best_lbl = _stat(brief, "BEST CLEAR", UI.FG)
+	# An empty spacer at the end: the main screen sizes it so the Best clear slip ends level with
+	# the right edge of the battlefield's grass.
+	brief_pad = Control.new()
+	brief.add_child(brief_pad)
 	# A soft gold glow behind the blade, breathing slowly while Start can be pressed.
 	_glow = Panel.new()
 	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -175,7 +182,7 @@ func _ready() -> void:
 	arc.ratio = Board.ASPECT
 	arc.alignment_vertical = AspectRatioContainer.ALIGNMENT_BEGIN
 	# The battlefield's whole space: scenery behind, the battlefield itself, the wooden frame on top.
-	var field := Control.new()
+	field = Control.new()
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(field)
 	var scenery: Scenery = null

@@ -339,6 +339,14 @@ func _live_poll() -> void:
 func _place_corner() -> void:
 	if corner == null or tabs == null:
 		return
+	# The briefing's last slip (Best clear) ends level with the right edge of the battlefield's
+	# grass, which is the frame's inner edge, about 31 pixels inside the battlefield's space.
+	if play != null and play.brief_pad != null and play.field != null and play.brief.get_parent() != null:
+		var head := play.brief.get_parent() as Control
+		var grass_right := play.field.global_position.x + play.field.size.x - (31.0 if TsUi.on() else 0.0)
+		var want := maxf(0.0, head.global_position.x + head.size.x - grass_right - 10.0)
+		if absf(play.brief_pad.custom_minimum_size.x - want) > 0.5:
+			play.brief_pad.custom_minimum_size.x = want
 	corner.reset_size()
 	var bar_y := tabs.global_position.y - global_position.y
 	corner.position = Vector2(size.x - corner.size.x - 14.0, bar_y + (32.0 - corner.size.y) / 2.0)
