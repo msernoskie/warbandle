@@ -74,7 +74,9 @@ var book: Book
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 12)
+	# With the help book open the three columns need 1280 across at the least, which is the
+	# narrowest the game is ever shown (see the stretch settings in project.godot).
+	add_theme_constant_override("separation", 11)
 	Net.board_changed.connect(func(): book.standings = _standings_text())
 	Net.post_done.connect(_on_posted)
 	# Today's battle arriving from the site replaces the stand-in, as long as the player is still
@@ -131,20 +133,32 @@ func _ready() -> void:
 	bv.add_child(blurb_lbl)
 	# The briefing lives in the book (Today's Enemy) to leave the board more room.
 	blurb_lbl.hide()
-	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
-	best_lbl = _stat(brief, "BEST CLEAR", UI.FG)
 	start_btn = UI.button("Start", _on_start)
 	start_btn.custom_minimum_size = Vector2(250, 52)
-	start_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	# The one button that starts everything: a big sword with big lettering.
-	UI.sword(start_btn, 30, 0.64, 10.0)
+	if TsUi.on():
+		# The Start sword hangs right under the battle's name, the name's ribbon lying over the
+		# top of the blade. The tag and the ribbon are drawn smaller here so the stack is no
+		# taller than the header was.
+		eyebrow.add_theme_stylebox_override("normal", TsUi.tag(0, 0.34))
+		eyebrow.add_theme_font_size_override("font_size", 9)
+		name_lbl.add_theme_stylebox_override("normal", TsUi.ribbon(1, 0.56))
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		bv.add_theme_constant_override("separation", -11)
+		eyebrow.z_index = 3
+		name_lbl.z_index = 2
+		start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		UI.sword(start_btn, 26, 0.56, 16.0)
+	else:
+		UI.sword(start_btn, 24)
+	att_lbl = _stat(brief, "ATTEMPTS", UI.FG)
+	best_lbl = _stat(brief, "BEST CLEAR", UI.FG)
 	# A soft gold glow behind the blade, breathing slowly while Start can be pressed.
 	_glow = Panel.new()
 	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_glow.show_behind_parent = true
 	_glow.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_glow.offset_left = 74
-	_glow.offset_right = -34
+	_glow.offset_left = 66
+	_glow.offset_right = -30
 	_glow.offset_top = 4
 	_glow.offset_bottom = -4
 	var gsb := StyleBoxFlat.new()
@@ -155,7 +169,7 @@ func _ready() -> void:
 	_glow.add_theme_stylebox_override("panel", gsb)
 	_glow.modulate.a = 0.0
 	start_btn.add_child(_glow)
-	brief.add_child(start_btn)
+	bv.add_child(start_btn)
 
 	var arc := AspectRatioContainer.new()
 	arc.ratio = Board.ASPECT
@@ -295,13 +309,16 @@ func _ready() -> void:
 	dbg.add_child(dv)
 	add_child(dbg)
 	var acts := row
-	act_lbl = UI.label("", 13, UI.MUTED, true)
-	# The hint keeps a fixed two-line box. Longer text is trimmed with an ellipsis (the full text is in
-	# the tooltip) so a changing message never resizes the row and with it the battlefield.
+	# The hint is one line that never wraps: longer text is trimmed with an ellipsis (the full text
+	# is in the tooltip). A wrapping label is as tall as its text, and under the barracks that made
+	# the whole screen taller than the window whenever a message showed, so every click that set or
+	# cleared one resized the battlefield and pushed the panel under it off the bottom. The main
+	# screen moves it up into the empty middle of the tab bar, where it costs no height at all.
+	act_lbl = UI.label("", 13, UI.MUTED)
 	act_lbl.custom_minimum_size = Vector2(0, 22)
-	act_lbl.max_lines_visible = 3
+	act_lbl.clip_text = true
 	act_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	act_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	act_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	act_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	merge_btn = UI.button("MERGE TO 2-STAR", _act.bind("merge"))
 	merge_btn.custom_minimum_size = Vector2(180, 42)
@@ -341,13 +358,17 @@ func _ready() -> void:
 	# Rich text, so the numbers can be white and "AD" can be a link into the help book.
 	info_ab_lbl = RichTextLabel.new()
 	info_ab_lbl.bbcode_enabled = true
-	info_ab_lbl.scroll_active = false
 	info_ab_lbl.clip_contents = true
 	info_ab_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# Room for three lines, so the longest description fits even with the help book open.
-	info_ab_lbl.custom_minimum_size = Vector2(0, 36)
-	info_ab_lbl.fit_content = true
 	info_ab_lbl.add_theme_font_size_override("normal_font_size", 12)
+	# Always exactly three lines tall, which holds the longest description even with the help book
+	# open. The box must not follow its text (fit_content): a taller description made the panel
+	# taller and the battlefield above it smaller, so the battlefield jumped from unit to unit.
+	# In a very narrow window a fourth line scrolls inside the box.
+	info_ab_lbl.fit_content = false
+	info_ab_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	info_ab_lbl.scroll_active = true
+	info_ab_lbl.custom_minimum_size = Vector2(0, ceilf(info_ab_lbl.get_theme_font("normal_font").get_height(12) * 3.0))
 	info_ab_lbl.add_theme_color_override("default_color", UI.ABILITY)
 	info_ab_lbl.meta_underlined = true
 	info_ab_lbl.meta_clicked.connect(func(meta): book.open_stat(str(meta)))
@@ -384,7 +405,11 @@ func _ready() -> void:
 	unit_tray[1].add_child(UI.heading("UNITS", 0))
 	var shop := VBoxContainer.new()
 	shop.add_theme_constant_override("separation", 4 if TsUi.on() else 6)
-	unit_tray[1].add_child(shop)
+	# Each shop scrolls on its own, with its bar always on show down the right, so it is plain
+	# there can be more below. The two trays share the column's height by how much each holds.
+	unit_tray[1].add_child(UI.scroller(shop))
+	unit_tray[0].size_flags_vertical = Control.SIZE_EXPAND_FILL
+	unit_tray[0].size_flags_stretch_ratio = 0.9
 	for t in Sim.PLAYER_TYPES:
 		var b := Button.new()
 		b.toggle_mode = true
@@ -404,7 +429,8 @@ func _ready() -> void:
 	item_tray[1].add_child(UI.heading("ITEMS", 2))
 	var items := VBoxContainer.new()
 	items.add_theme_constant_override("separation", 4 if TsUi.on() else 6)
-	item_tray[1].add_child(items)
+	item_tray[1].add_child(UI.scroller(items))
+	item_tray[0].size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for k in Sim.ITEMS:
 		var ib := Button.new()
 		ib.toggle_mode = true
@@ -420,7 +446,7 @@ func _ready() -> void:
 		UI.card(ib)
 		items.add_child(ib)
 		item_btns[k] = ib
-	# The hint lives at the foot of the barracks column, in a box of fixed height.
+	# The hint starts at the foot of the barracks; the main screen moves it into the tab bar.
 	barracks.add_child(act_lbl)
 
 	book = Book.new()
@@ -609,7 +635,7 @@ func refresh() -> void:
 		split_btn.disabled = int(a.s) != 2 or Daily.free_cells(st.army, Daily.blocked_cells(day.get("terrain", []))).size() < 2
 		sell_btn.disabled = false
 	if sel_item != "":
-		act_lbl.text = "%s picked. Click one of your units to give it to them, or a unit that already has one to take it back." % str(Sim.ITEMS[sel_item].name)
+		act_lbl.text = "%s picked. Click a unit to give it to them, or a unit that has one to take it back." % str(Sim.ITEMS[sel_item].name)
 		act_lbl.add_theme_color_override("font_color", UI.GOLD)
 	if _msg != "":
 		act_lbl.text = _msg
@@ -664,9 +690,12 @@ func _render_info() -> void:
 	var rows: Array = []
 	# On the paper slips the longer names are shortened so ten slips fit on one line.
 	var short := {"Atk speed": "Atk spd", "Magic res": "Mag res", "Mana / sec": "Mana/s"} if TsUi.on() else {}
-	for pair in [["Health", "hp"], ["Attack", "atk"], ["Atk speed", "aspd"], ["Defence", "def"], ["Magic res", "mr"], ["Mana", "mana"], ["Mana / sec", "mgen"], ["Range", "range"], ["Move", "speed"]]:
+	# A magic unit's damage stat is magic damage (MD), with its own entry in the help book.
+	var dmg: Array = ["Magic dmg", "atk"] if Sim.dmg_tag(t) == "MD" else ["Attack", "atk"]
+	short["Magic dmg"] = "Mag dmg"
+	for pair in [["Health", "hp"], dmg, ["Atk speed", "aspd"], ["Defence", "def"], ["Magic res", "mr"], ["Mana", "mana"], ["Mana / sec", "mgen"], ["Range", "range"], ["Move", "speed"]]:
 		var val2 := Sim.star_stat(t, pair[1], star)
-		rows.append([pair[0], val2, not is_equal_approx(val2, Sim.star_stat(t, pair[1], 1)), pair[1]])
+		rows.append([pair[0], val2, not is_equal_approx(val2, Sim.star_stat(t, pair[1], 1)), "md" if pair[0] == "Magic dmg" else pair[1]])
 	if not info.foe:
 		rows.append(["Cost", float(d.cost) * m, true, "cost"])
 	# With the art pack each stat sits on a slip of pale paper in dark ink.
@@ -683,7 +712,7 @@ func _render_info() -> void:
 		cap.alignment = BoxContainer.ALIGNMENT_CENTER if paper else BoxContainer.ALIGNMENT_BEGIN
 		cap.mouse_filter = Control.MOUSE_FILTER_STOP
 		cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		cap.tooltip_text = "What is %s?" % str(row[0]).to_lower()
+		cap.tooltip_text = "What is %s?" % ("magic damage" if row[0] == "Magic dmg" else str(row[0]).to_lower())
 		cap.gui_input.connect(func(e: InputEvent):
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				book.open_stat(key))
@@ -727,7 +756,8 @@ func _render_info() -> void:
 	var rx := RegEx.new()
 	rx.compile("\\d+(\\.\\d+)?%?")
 	var rich := rx.sub(plain, "[color=#%s]$0[/color]" % white, true)
-	info_ab_lbl.text = rich.replace(" AD)", " [url=atk][color=#%s]AD[/color][/url])" % white)
+	# AD and MD each link to their own entry in the help book.
+	info_ab_lbl.text = rich.replace(" AD)", " [url=atk][color=#%s]AD[/color][/url])" % white).replace(" MD)", " [url=md][color=#%s]MD[/color][/url])" % white)
 
 
 func _ones(t: String) -> int:

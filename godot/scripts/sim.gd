@@ -166,6 +166,15 @@ static func item_about(k: String) -> String:
 
 static var defs: Dictionary = BASE.duplicate(true)
 
+## What a unit's damage stat is. Every unit has one damage number ("atk" in the tables). For most
+## it is attack damage (AD): physical, cut by the target's defence. For a unit marked "magic" it is
+## magic damage (MD): cut by magic resist instead, and its bolts and spells are what the word
+## "magic" means everywhere else (magic barriers, magic resist). Either kind takes on fire or ice
+## when the unit carries that augment. Returns "MD" or "AD".
+static func dmg_tag(type: String) -> String:
+	return "MD" if bool(defs[type].get("magic", false)) else "AD"
+
+
 ## The ability in real numbers for a unit at 1 star (m = 1) or 2 stars (m = 3). Damage is before defence or magic resist.
 static func ability_desc(type: String, m: float) -> String:
 	var d: Dictionary = defs[type]
@@ -179,7 +188,7 @@ static func ability_desc(type: String, m: float) -> String:
 		"archer":
 			return "Fires at the three nearest enemies for %d physical damage each (130%% AD)." % int(round(a * 1.3))
 		"mage":
-			return "%d arcane damage (300%% AD) to everything within 1.5 squares of the target." % int(round(a * 3.0))
+			return "%d magic damage (300%% MD) to everything within 1.5 squares of the target." % int(round(a * 3.0))
 		"goblin":
 			return "Attacks %s%% faster for %s seconds." % [_n(ev("haste", "pct")), _n(ev("haste", "secs"))]
 		"slinger":

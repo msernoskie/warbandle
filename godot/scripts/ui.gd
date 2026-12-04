@@ -82,6 +82,33 @@ static func heading(text: String, row := 0) -> Label:
 	return l
 
 
+## A list that scrolls up and down inside the space it is given, with its bar always on show at
+## the right so it is obvious there may be more. The bar is dressed to sit on the wooden trays.
+static func scroller(content: Control) -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(content)
+	var bar := sc.get_v_scroll_bar()
+	bar.custom_minimum_size.x = 10
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.1, 0.08, 0.1, 0.55)
+	track.set_corner_radius_all(5)
+	track.content_margin_left = 5
+	track.content_margin_right = 5
+	bar.add_theme_stylebox_override("scroll", track)
+	for st in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var g := StyleBoxFlat.new()
+		g.bg_color = Color("e8c98a") if st == "grabber" else Color("f4c64b")
+		g.border_color = Color("3a2a1a")
+		g.set_border_width_all(1)
+		g.set_corner_radius_all(5)
+		bar.add_theme_stylebox_override(st, g)
+	return sc
+
+
 ## A box that holds one group of things together: the wooden tray with the art pack, otherwise
 ## nothing but the stack itself. Returns [the node to add to the layout, the stack to fill].
 static func tray() -> Array:
