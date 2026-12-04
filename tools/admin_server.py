@@ -35,6 +35,8 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8780
 GODOT = os.environ.get("GODOT", "godot")
 EAST = zoneinfo.ZoneInfo("America/New_York")
 SHARED = ["scenarios", "units", "looks2", "effects", "curated", "names"]
+## Left behind once a publish that carried renames has been sent (see check()).
+NAMES_SENT = os.path.join(DATA, "names_sent")
 DATE = r"\d{4}-\d{2}-\d{2}"
 
 job = {"running": False, "text": "", "can_send": False}
@@ -86,10 +88,15 @@ def check(payload):
         say("")
         say("Proving the coming days under these stats:")
         code = run([GODOT, "--headless", "-s", "tools/generate.gd", "--", "--days=7", "--from=" + start], GODOT_DIR)
-        sql = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "days_sql.py"), os.path.join(DATA, "days.json"),
-                              "--from", start, "--config", os.path.join(DATA, "published.json"), "--start", start,
-                              "--names", os.path.join(DATA, "published.json")],
-                             capture_output=True, text=True)
+        cmd = [sys.executable, os.path.join(ROOT, "tools", "days_sql.py"), os.path.join(DATA, "days.json"),
+               "--from", start, "--config", os.path.join(DATA, "published.json"), "--start", start]
+        # Renames are sent as a whole set, which starts by clearing the site's table. That part is
+        # left out until there has been a rename to send, so a site that does not have the table
+        # yet is never asked to clear it. Once renames have gone out it is always included, so
+        # undoing the last rename clears it on the site too.
+        if payload["names"] or os.path.exists(NAMES_SENT):
+            cmd += ["--names", os.path.join(DATA, "published.json")]
+        sql = subprocess.run(cmd, capture_output=True, text=True)
         if sql.returncode != 0:
             say("Could not write the SQL: " + sql.stderr.strip()[-400:])
             return
@@ -131,7 +138,9 @@ def send():
         say("Sending to the site's database:")
         code = run([loader] + extra + [os.path.join(DATA, "publish.sql")], ROOT)
         say("")
-        say("Sent. Players get it with tomorrow's battle." if code == 0 else "FAILED: the loader stopped with code %d. Nothing may have been written." % code)
+        if code == 0 and "warbandle_names" in open(os.path.join(DATA, "publish.sql")).read():
+            open(NAMES_SENT, "w").write("renames have been published from this machine\n")
+        say("Sent. Players get levels and stats with tomorrow's battle, and renames within the hour." if code == 0 else "FAILED: the loader stopped with code %d. Nothing may have been written." % code)
     except Exception as e:
         say("The send failed: %r" % e)
     finally:
