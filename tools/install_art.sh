@@ -88,6 +88,12 @@ take "$FREE" "$U/Bars/BigBar_Fill.png" "ui/bar_big_fill.png"
 take "$FREE" "$U/Bars/SmallBar_Base.png" "ui/bar_small.png"
 take "$FREE" "$U/Bars/SmallBar_Fill.png" "ui/bar_small_fill.png"
 take "$FREE" "$U/Icons/Icon_03.png" "ui/coin.png"
+take "$FREE" "$U/Icons/Icon_04.png" "items/meat.png"
+take "$FREE" "$F/Terrain/Resources/Gold/Gold Stones/Gold Stone 3.png" "items/crystal.png"
+# The mana orb comes from the paid Enemy Pack, if you have it: pass its zip as a third argument
+# or keep it in ~/Downloads. Without it the mana potion keeps its pixel icon.
+ENEMY="${3:-$HOME/Downloads/Tiny Swords (Enemy Pack).zip}"
+take "$ENEMY" "Tiny Swords (Enemy Pack)/Enemy Pack/Hex Shaman/Hex Shaman_Projectile.png" "items/orb.png"
 take "$FREE" "$U/Icons/Icon_07.png" "ui/arrow.png"
 take "$FREE" "$U/Icons/Icon_01.png" "ui/hammer.png"
 take "$FREE" "$U/Icons/Icon_06.png" "ui/shield.png"
