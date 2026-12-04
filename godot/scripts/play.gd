@@ -73,6 +73,7 @@ var brief_pad: Control
 var field: Control
 var _glow: Panel
 var _glow_tw: Tween
+var _swell_tw: Tween
 var book: Book
 
 
@@ -164,15 +165,16 @@ func _ready() -> void:
 	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_glow.show_behind_parent = true
 	_glow.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_glow.offset_left = 66
-	_glow.offset_right = -30
-	_glow.offset_top = 4
-	_glow.offset_bottom = -4
+	# A little larger than the blade, so the gold shows as a halo all round it.
+	_glow.offset_left = 58
+	_glow.offset_right = -22
+	_glow.offset_top = -3
+	_glow.offset_bottom = 3
 	var gsb := StyleBoxFlat.new()
-	gsb.bg_color = Color(1.0, 0.8, 0.3, 0.35)
+	gsb.bg_color = Color(1.0, 0.8, 0.3, 0.45)
 	gsb.set_corner_radius_all(16)
-	gsb.shadow_color = Color(1.0, 0.78, 0.25, 0.6)
-	gsb.shadow_size = 16
+	gsb.shadow_color = Color(1.0, 0.76, 0.2, 0.8)
+	gsb.shadow_size = 24
 	_glow.add_theme_stylebox_override("panel", gsb)
 	_glow.modulate.a = 0.0
 	start_btn.add_child(_glow)
@@ -475,12 +477,27 @@ func _set_glow(on: bool) -> void:
 	if _glow_tw != null:
 		_glow_tw.kill()
 		_glow_tw = null
+	if _swell_tw != null:
+		_swell_tw.kill()
+		_swell_tw = null
+	start_btn.scale = Vector2.ONE
 	if not on:
 		_glow.modulate.a = 0.0
 		return
+	# A gold shadow that never quite goes out while Start is ready.
+	_glow.modulate.a = 0.4
 	_glow_tw = create_tween().set_loops()
-	_glow_tw.tween_property(_glow, "modulate:a", 0.75, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_glow_tw.tween_property(_glow, "modulate:a", 0.12, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_glow_tw.tween_property(_glow, "modulate:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_glow_tw.tween_property(_glow, "modulate:a", 0.4, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Left unpressed for ten seconds, the sword itself starts to swell and settle, slowly, as a
+	# nudge. The wait is a tween of its own, so the loop after it has no pause in it.
+	_swell_tw = create_tween()
+	_swell_tw.tween_interval(10.0)
+	_swell_tw.tween_callback(func():
+		start_btn.pivot_offset = start_btn.size / 2.0
+		_swell_tw = create_tween().set_loops()
+		_swell_tw.tween_property(start_btn, "scale", Vector2(1.07, 1.07), 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_swell_tw.tween_property(start_btn, "scale", Vector2.ONE, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT))
 
 
 func _stat(parent: Node, title: String, col: Color) -> Label:
