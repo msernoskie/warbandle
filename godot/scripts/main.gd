@@ -82,10 +82,18 @@ func _ready() -> void:
 	play = Play.new()
 	play.name = "Play"
 	tabs.item_rect_changed.connect(_place_corner)
+	# The hint starts where the tabs end, which is only known once the tab bar has laid them out.
+	tabs.get_tab_bar().resized.connect(_place_corner)
 	tabs.add_child(play)
 	# The briefing (name, attempts, best clear, Start) moves from the Play tab into the header.
 	play.brief.reparent(head)
-	tabs.tab_changed.connect(func(i: int): play.brief.visible = i == 0)
+	# The hint (what the last click did) moves into the empty middle of the tab bar, just above
+	# the battlefield. There it is outside the layout, so no message can resize anything.
+	play.act_lbl.reparent(self)
+	play.act_lbl.z_index = 5
+	tabs.tab_changed.connect(func(i: int):
+		play.brief.visible = i == 0
+		play.act_lbl.visible = i == 0)
 	challenges = Challenges.new()
 	challenges.name = "Challenges"
 	tabs.add_child(challenges)
@@ -212,6 +220,8 @@ func _ready() -> void:
 			leaderboard.picker._open_cal.call_deferred()
 	if OS.get_cmdline_user_args().has("--challenges"):
 		tabs.current_tab = challenges.get_index()
+	if OS.get_cmdline_user_args().has("--min-size"):
+		_probe_min_size.call_deferred()
 
 
 func _add_admin() -> void:
@@ -231,6 +241,7 @@ func _add_admin() -> void:
 	admin.saved.connect(editor.refresh_icons)
 	play.test_ended.connect(func(): tabs.current_tab = editor.get_index())
 	editor.curated.connect(challenges.rebuild)
+	_place_corner.call_deferred()
 	tabs.tab_changed.connect(func(i: int):
 		if i != 0:
 			play.end_test())
@@ -318,9 +329,71 @@ func _live_poll() -> void:
 			live_send.disabled = not bool(d.get("can_send", false)))
 
 
-## Keep the corner strip on the right end of the tab bar.
+## Keep the corner strip on the right end of the tab bar, and the hint between the tabs and it.
 func _place_corner() -> void:
 	if corner == null or tabs == null:
 		return
 	corner.reset_size()
-	corner.position = Vector2(size.x - corner.size.x - 14.0, tabs.global_position.y - global_position.y + (32.0 - corner.size.y) / 2.0)
+	var bar_y := tabs.global_position.y - global_position.y
+	corner.position = Vector2(size.x - corner.size.x - 14.0, bar_y + (32.0 - corner.size.y) / 2.0)
+	if play == null or play.act_lbl.get_parent() != self:
+		return
+	var bar := tabs.get_tab_bar()
+	var x0 := tabs.global_position.x - global_position.x + 16.0
+	if bar.tab_count > 0:
+		x0 = bar.global_position.x - global_position.x + bar.get_tab_rect(bar.tab_count - 1).end.x + 16.0
+	play.act_lbl.position = Vector2(x0, bar_y)
+	play.act_lbl.size = Vector2(maxf(0.0, corner.position.x - 16.0 - x0), 32.0)
+
+
+## Test hook (--min-size): go through every state a click can reach, with the help book open and
+## closed, and check that the layout's minimum size stays inside the smallest screen the game is
+## shown at (1280 x 800, see the stretch settings) and that neither it nor the battlefield's space
+## changes from state to state. If either fails, clicking makes the battlefield jump.
+func _probe_min_size() -> void:
+	var long_msg := "Not enough gold for the bomb squad. Right click a unit to sell it. And then a good many more words, so that this message would need several lines if it were allowed to wrap."
+	var states := {
+		"idle": func(): play._on_shop("tank"),
+		"enemy side hint": func(): play._on_cell(Sim.ZONE + 1, 0),
+		"unit placed": func(): play._on_cell(0, 0),
+		"unit selected": func(): play._on_cell(0, 0),
+		"item picked": func(): play._on_item(Sim.ITEMS.keys()[0]),
+		"item on empty": func(): play._on_cell(1, 1),
+		"long message": func():
+			play.say(long_msg)
+			play.refresh(),
+	}
+	for t in Sim.PLAYER_TYPES:
+		states["shop " + t] = func(): play._on_shop(t)
+		states["2-star " + t] = func():
+			play._on_shop(t)
+			play._info_star(2)
+	for e in Sim.defs:
+		if not Sim.PLAYER_TYPES.has(e):
+			states["foe " + e] = func():
+				play.info = {"t": e, "star": 1, "foe": true}
+				play.refresh()
+	var was := bool(Store.data.profile.get("book_open", false))
+	var layout: Control = get_child(0)
+	var field: Control = play.board.get_parent().get_parent()
+	var bad := 0
+	for closed in [false, true]:
+		play.book.set_collapsed(closed)
+		var first_min := Vector2.ZERO
+		var first_field := Vector2.ZERO
+		for k in states:
+			play.say("")
+			states[k].call()
+			for i in 3:
+				await get_tree().process_frame
+			var mn := layout.get_combined_minimum_size()
+			if first_min == Vector2.ZERO:
+				first_min = mn
+				first_field = field.size
+			var ok := mn == first_min and field.size == first_field and mn.x <= 1280.0 and mn.y <= 800.0
+			if not ok:
+				bad += 1
+			print("MIN %s book_%s %-16s min=%s view=%s field=%s info=%s" % ["ok  " if ok else "FAIL", "closed" if closed else "open", k, mn, get_viewport_rect().size, field.size, play.info_panel.size])
+	Store.data.profile["book_open"] = was
+	print("MIN RESULT: %s" % ("layout is steady" if bad == 0 else "%d states change or overflow the layout" % bad))
+	get_tree().quit(1 if bad > 0 else 0)

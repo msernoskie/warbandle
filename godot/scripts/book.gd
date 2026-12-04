@@ -25,7 +25,8 @@ const CHAPTERS := [
 ]
 const STATS := [
 	["Health", "Damage a unit can take before it falls."],
-	["Attack (AD)", "Attack damage: the damage of one basic attack, before the target's defence or magic resist. Abilities are a multiple of it, written like 70% AD."],
+	["Attack (AD)", "Attack damage: the physical damage of one basic attack, before the target's defence. Abilities are a multiple of it, written like 70% AD."],
+	["Magic damage (MD)", "What the mage has in place of attack damage: the magic damage of one bolt, before the target's magic resist. Its ability is a multiple of it, written like 300% MD. Magic cannot pass a magic barrier, and it turns to fire or ice when the unit carries that augment."],
 	["Attack speed", "Basic attacks per second."],
 	["Defence", "Reduces physical damage. 100 defence halves it: damage is multiplied by 100 / (100 + defence)."],
 	["Magic resist", "The same as defence, against magic damage such as the mage's bolts and Meteor."],
@@ -51,7 +52,7 @@ var sheet: PanelContainer
 var title: Label
 var body: VBoxContainer
 ## Which Stats entry explains each stat, and the entries on the page now, by heading.
-const STAT_ENTRY := {"hp": "Health", "atk": "Attack (AD)", "aspd": "Attack speed", "def": "Defence", "mr": "Magic resist",
+const STAT_ENTRY := {"hp": "Health", "atk": "Attack (AD)", "md": "Magic damage (MD)", "aspd": "Attack speed", "def": "Defence", "mr": "Magic resist",
 	"mana": "Mana", "mgen": "Mana per second", "range": "Range", "speed": "Move speed", "cost": "Cost"}
 var _marks := {}
 var scroll: ScrollContainer
