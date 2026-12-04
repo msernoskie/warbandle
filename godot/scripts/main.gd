@@ -166,6 +166,12 @@ func _ready() -> void:
 		play.refresh()
 	if OS.get_cmdline_user_args().has("--merge"):
 		play.demo_merge()
+	# Test hook: fill the Leaderboard tab with made-up players, to see a full board.
+	if OS.get_cmdline_user_args().has("--lb-demo"):
+		Store.data.profile["name"] = "Mark"
+		leaderboard.demo = [{"name": "Rowan", "a": 1, "t": 9.45}, {"name": "Mark", "a": 1, "t": 13.7}, {"name": "CAC", "a": 2, "t": 11.85},
+			{"name": "Juniper", "a": 3, "t": 8.2}, {"name": "Otto", "a": 3, "t": 14.05}, {"name": "LongNameSixteen1", "a": 7, "t": 21.6}]
+		leaderboard._fill()
 	# Test hook: show the help book closed, without changing the saved choice.
 	if OS.get_cmdline_user_args().has("--book-closed"):
 		var was := bool(Store.data.profile.get("book_open", false))
