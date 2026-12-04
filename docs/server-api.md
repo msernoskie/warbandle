@@ -104,12 +104,17 @@ flood or deface the board. Stopping it outright would need the server to run the
 
 ## GET /api/warbandle/state
 
-What is in force right now. The game asks once per day per device and keeps the answer until
-`until`.
+What is in force right now. The game keeps the answer until `until`, and within a day asks
+again once it is an hour old, so a rename reaches players the same day.
 
     {"today": "2026-12-01", "until": 1796187600,
+     "names": {"2026-12-01": {"name": "The long march", "blurb": "..."}},
      "config": {"curated": {"c1764600000000": {<level>}}, "looks2": {...}}}
 
+- `names`: renamed days, `{"2026-12-04": {"name": "...", "blurb": "..."}}`, every row of
+  `warbandle_names` (at most 400, newest dates first). The game lays these words over the day
+  it has for that date. A rename is words only: it never changes a battle or its leaderboard.
+  No rows: `{}`.
 - `today`: the site's date in `America/New_York`.
 - `until`: unix seconds of the next midnight in `America/New_York`.
 - `config`: the stored JSON, as it is, of the `warbandle_config` row with the latest `start_date`
@@ -161,8 +166,17 @@ of these two shapes, one per line:
     INSERT OR REPLACE INTO warbandle_days (date, rules, day, created_at) VALUES ('<date>', '<rules>', '<json>', datetime('now'));
     INSERT OR REPLACE INTO warbandle_config (start_date, config, created_at) VALUES ('<date>', '<json>', datetime('now'));
 
-where `<json>` is JSON with every `'` doubled. If that output format ever changes, even in
+    DELETE FROM warbandle_names;
+    INSERT OR REPLACE INTO warbandle_names (date, name, blurb, updated_at) VALUES ('<date>', '<name>', '<blurb>', datetime('now'));
+
+where `<json>` is JSON with every `'` doubled. `<name>` and `<blurb>` are plain one-line text
+with every `'` doubled: the name 1 to 60 characters, the blurb 0 to 240, no control characters.
+The `DELETE` line appears at most once and only directly before the `warbandle_names` inserts
+(the renamed days are always sent as a whole set). If that output format ever changes, even in
 spacing or column order, the site's check has to change with it.
+
+A `warbandle_names` row may be for any date from the launch date on, past days included: it
+holds words only, so it cannot change a battle that has been played.
 
 The loader must also refuse the whole file if any `warbandle_days` date or `warbandle_config`
 start date is not after the site's Eastern date today. A day that has started is never
@@ -229,6 +243,13 @@ goes along with the game's own request.
       start_date TEXT NOT NULL PRIMARY KEY,
       config TEXT NOT NULL,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE warbandle_names (
+      date TEXT NOT NULL PRIMARY KEY,
+      name TEXT NOT NULL,
+      blurb TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     );
 
     CREATE TABLE warbandle_rate (

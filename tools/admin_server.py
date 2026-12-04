@@ -34,7 +34,7 @@ DATA = os.path.join(GODOT_DIR, "data")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8780
 GODOT = os.environ.get("GODOT", "godot")
 EAST = zoneinfo.ZoneInfo("America/New_York")
-SHARED = ["scenarios", "units", "looks2", "effects", "curated"]
+SHARED = ["scenarios", "units", "looks2", "effects", "curated", "names"]
 DATE = r"\d{4}-\d{2}-\d{2}"
 
 job = {"running": False, "text": "", "can_send": False}
@@ -87,7 +87,8 @@ def check(payload):
         say("Proving the coming days under these stats:")
         code = run([GODOT, "--headless", "-s", "tools/generate.gd", "--", "--days=7", "--from=" + start], GODOT_DIR)
         sql = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "days_sql.py"), os.path.join(DATA, "days.json"),
-                              "--from", start, "--config", os.path.join(DATA, "published.json"), "--start", start],
+                              "--from", start, "--config", os.path.join(DATA, "published.json"), "--start", start,
+                              "--names", os.path.join(DATA, "published.json")],
                              capture_output=True, text=True)
         if sql.returncode != 0:
             say("Could not write the SQL: " + sql.stderr.strip()[-400:])
@@ -101,6 +102,8 @@ def check(payload):
         for d in going:
             say("  %s  %-10s %s, %d gold" % (d, "scheduled" if days[d].get("scheduled") else "generated", days[d]["name"], int(days[d]["gold"])))
         say("  featured levels: %d" % len(payload["curated"]))
+        for d in sorted(payload["names"]):
+            say("  renamed   %s  now \"%s\" (words only, takes effect at once)" % (d, str(payload["names"][d].get("name", ""))[:60]))
         say("  unit stat changes: %d units, %d effects" % (len(payload["units"]), len(payload["effects"])))
         say("")
         if code != 0:
@@ -182,7 +185,8 @@ class H(http.server.SimpleHTTPRequestHandler):
             pub = read_json(os.path.join(DATA, "published.json"))
             units, effects = pub.get("units") or {}, pub.get("effects") or {}
             curated = {k: dict(c, units=units, effects=effects) for k, c in (pub.get("curated") or {}).items()}
-            return self.send_json(200, {"today": today, "until": next_midnight(), "config": {"curated": curated, "looks2": pub.get("looks2") or {}}})
+            return self.send_json(200, {"today": today, "until": next_midnight(), "names": pub.get("names") or {},
+                                        "config": {"curated": curated, "looks2": pub.get("looks2") or {}}})
         if u.path == "/api/warbandle/day":
             date = q.get("date", [""])[0]
             if not re.fullmatch(DATE, date) or date > today:
@@ -232,6 +236,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                     return self.send_json(400, {"error": "body"})
                 if any(not re.fullmatch(DATE, k) for k in d["scenarios"]):
                     return self.send_json(400, {"error": "scenarios"})
+                if any(not re.fullmatch(DATE, k) or not isinstance(v, dict) for k, v in d["names"].items()):
+                    return self.send_json(400, {"error": "names"})
                 job.update(running=True, text="", can_send=False)
                 threading.Thread(target=check, args=(d,), daemon=True).start()
             else:
