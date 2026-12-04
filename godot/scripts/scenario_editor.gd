@@ -29,6 +29,7 @@ var _after: Callable
 var _pending: Dictionary = {}
 var board: Board
 var msg: Label
+var unname_btn: Button
 var del_btn: Button
 var foe_btns := {}
 
@@ -49,7 +50,7 @@ func _ready() -> void:
 	cal = GridContainer.new()
 	cal.columns = 7
 	lp[1].add_child(cal)
-	lp[1].add_child(UI.label("Gold text marks a day you scheduled. Every other day gets the random warband shown. Pick a day to build or change its scenario.", 13, UI.MUTED, true))
+	lp[1].add_child(UI.label("Gold text marks a day you scheduled or renamed. Every other day gets the random warband shown. Pick a day to build or change its scenario, or to rename it.", 13, UI.MUTED, true))
 	lp[1].add_child(UI.button("Jump to the next open day", func(): open(next_open())))
 
 	var rp := UI.panel("")
@@ -125,6 +126,13 @@ func _ready() -> void:
 		_draw_board()))
 	del_btn = UI.button("Unschedule", _unschedule)
 	acts.add_child(del_btn)
+	# Renaming changes only the words (name and briefing) of whatever battle the day has: one that
+	# has been played, today's, or one still to come. The battle and its leaderboard are untouched.
+	var ren := UI.button("Rename this day", _rename)
+	ren.tooltip_text = "Give this day the name and briefing typed above, without changing its battle."
+	acts.add_child(ren)
+	unname_btn = UI.button("Undo rename", _unname)
+	acts.add_child(unname_btn)
 	msg = UI.label("", 13, UI.MUTED, true)
 	rp[1].add_child(msg)
 	open(next_open())
@@ -153,8 +161,10 @@ func open(d: String) -> void:
 	cells = []
 	tcells = []
 	var s = Store.get_scenario(d)
-	name_in.text = str(s.name) if s != null else ""
-	blurb_in.text = str(s.blurb) if s != null else ""
+	# The fields start with what the day is called now, so a rename is an edit, not a retype.
+	var cur_day := Store.day_for(d)
+	name_in.text = str(cur_day.name)
+	blurb_in.text = str(cur_day.get("blurb", ""))
 	gold_in.value = int(s.gold) if s != null else 0
 	if s != null:
 		for e in s.enemies:
@@ -214,7 +224,8 @@ func _render() -> void:
 		num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		num.clip_text = true
 		box.add_child(num)
-		var nm := UI.label(str(s.name) if s != null else str(Daily.gen_day(d).name), 9, UI.GOLD if s != null else Color("dcd8ea"), true)
+		var renamed := Store.names().has(d)
+		var nm := UI.label(str(Store.day_for(d).name), 9, UI.GOLD if s != null or renamed else Color("dcd8ea"), true)
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nm.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		nm.max_lines_visible = 3
@@ -232,6 +243,7 @@ func _render() -> void:
 	var cur = Store.get_scenario(date)
 	title.text = "%s%s · %s" % [Daily.nice(date), " (today, live now)" if date == today else "", "scheduled" if cur != null else "random unless you save one"]
 	del_btn.disabled = cur == null
+	unname_btn.disabled = not Store.names().has(date)
 	_draw_board()
 
 
@@ -353,6 +365,23 @@ func _save() -> void:
 		_render()
 		msg.text = "Scheduled for %s with %d gold." % [Daily.nice(date), d.gold]
 		changed.emit(date))
+
+
+func _rename() -> void:
+	if name_in.text.strip_edges() == "":
+		msg.text = "Type the new name in the name box first."
+		return
+	Store.set_day_name(date, name_in.text, blurb_in.text)
+	_render()
+	msg.text = "%s is now called \"%s\". Press Publish to live to send it to players." % [Daily.nice(date), name_in.text.strip_edges()]
+	changed.emit(date)
+
+
+func _unname() -> void:
+	Store.del_day_name(date)
+	open(date)
+	msg.text = "%s has its own name back." % Daily.nice(date)
+	changed.emit(date)
 
 
 func _unschedule() -> void:

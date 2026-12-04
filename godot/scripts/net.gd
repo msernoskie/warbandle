@@ -190,7 +190,10 @@ var _asked_state := 0
 
 func want_state() -> void:
 	var now := int(Time.get_unix_time_from_system())
-	if not active() or now < Daily.server_until or now - _asked_state < 60:
+	# Within a day the answer is good for an hour, so a renamed day or a new featured level
+	# reaches a player the same day without asking the site on every visit.
+	var fresh := now < Daily.server_until and now - int(Store.data.state.get("at", 0)) < 3600
+	if not active() or fresh or now - _asked_state < 60:
 		return
 	_asked_state = now
 	_call(HTTPClient.METHOD_GET, "/state", "", func(code: int, d: Dictionary):
@@ -198,7 +201,8 @@ func want_state() -> void:
 		if code != 200 or today.length() != 10 or int(d.get("until", 0)) <= int(Time.get_unix_time_from_system()):
 			return
 		var cfg = d.get("config")
-		Store.keep_state(today, int(d.until), cfg if cfg is Dictionary else {})
+		var renamed = d.get("names")
+		Store.keep_state(today, int(d.until), cfg if cfg is Dictionary else {}, renamed if renamed is Dictionary else {})
 		state_arrived.emit())
 
 

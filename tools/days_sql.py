@@ -2,6 +2,7 @@
 """Turns the proven days, and optionally the featured levels, into SQL for the site's database.
 
     python3 tools/days_sql.py [days.json] [--from YYYY-MM-DD] [--config published.json --start YYYY-MM-DD]
+                              [--names published.json]
 
 Days: one row per day, keyed by date and by the rules the day was proven under. Each day carries
 the unit stat changes it was proven with (units, effects) and the battle code version (v), so it
@@ -10,6 +11,9 @@ rewritten. The proof army stays out, so the answer is not handed to players.
 
 --config adds one row for what is not tied to a day: the featured levels (each with the stats in
 force when it was published) and the unit looks. It takes effect on the --start date.
+
+--names writes the renamed days: the file's "names" ({date: {name, blurb}}) replace the whole
+warbandle_names table. A rename is words only, so it may be for any date, past ones included.
 
 Running it again with the same input changes nothing. The site runs the SQL against its D1
 database (see docs/server-api.md). The site's loader accepts only these exact statement shapes, one
@@ -22,7 +26,7 @@ def opt(name):
     if name in args:
         i = args.index(name); v = args[i + 1]; del args[i:i + 2]; return v
     return None
-start_from, cfg_path, cfg_start = opt("--from"), opt("--config"), opt("--start")
+start_from, cfg_path, cfg_start, names_path = opt("--from"), opt("--config"), opt("--start"), opt("--names")
 path = args[0] if args else "godot/data/days.json"
 DATE = r"\d{4}-\d{2}-\d{2}"
 data = json.load(open(path))
@@ -51,3 +55,17 @@ if cfg_path:
     cfg = {"curated": curated, "looks2": pub.get("looks2") or {}}
     print("-- Warbandle featured levels and looks, in force from %s" % cfg_start)
     print("INSERT OR REPLACE INTO warbandle_config (start_date, config, created_at) VALUES ('%s', '%s', datetime('now'));" % (cfg_start, q(cfg)))
+if names_path:
+    names = json.load(open(names_path)).get("names") or {}
+    def text(v, most):
+        v = " ".join(str(v).split())[:most]   # one line, no control characters, bounded
+        return v.replace("'", "''")
+    print("-- Warbandle renamed days (the whole table is replaced)")
+    print("DELETE FROM warbandle_names;")
+    for date in sorted(names):
+        assert re.fullmatch(DATE, date), date
+        name = text(names[date].get("name", ""), 60)
+        if not name:
+            continue
+        print("INSERT OR REPLACE INTO warbandle_names (date, name, blurb, updated_at) VALUES ('%s', '%s', '%s', datetime('now'));" % (date, name, text(names[date].get("blurb", ""), 240)))
+

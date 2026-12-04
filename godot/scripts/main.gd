@@ -169,6 +169,13 @@ func _ready() -> void:
 		play.refresh()
 	if OS.get_cmdline_user_args().has("--merge"):
 		play.demo_merge()
+	# Test hook: rename today's battle for this run only (nothing is saved), to see the new name
+	# in the header, the Scenarios calendar and the Leaderboard.
+	if OS.get_cmdline_user_args().has("--rename-demo"):
+		Store.data.names[Daily.today()] = {"name": "The renamed battle", "blurb": "A briefing typed by hand."}
+		play.boot()
+		if editor != null:
+			editor.open(Daily.today())
 	# Test hook: fill the Leaderboard tab with made-up players, to see a full board.
 	if OS.get_cmdline_user_args().has("--lb-demo"):
 		Store.data.profile["name"] = "Mark"

@@ -10,9 +10,9 @@ extends Node
 const PATH := "user://warband.json"
 const PUB_PATH := "res://data/published.json"
 const DAYS_PATH := "res://data/days.json"
-const SHARED := ["scenarios", "units", "looks2", "effects", "curated"]
+const SHARED := ["scenarios", "units", "looks2", "effects", "curated", "names"]
 
-var data := {"days": {}, "scenarios": {}, "units": {}, "gold": {}, "looks2": {}, "effects": {}, "curated": {}, "profile": {}, "scores": {}, "lb": {}, "state": {}, "sdays": {}}
+var data := {"days": {}, "scenarios": {}, "units": {}, "gold": {}, "looks2": {}, "effects": {}, "curated": {}, "profile": {}, "scores": {}, "lb": {}, "state": {}, "sdays": {}, "names": {}}
 var pub := {}
 var bundled := {}
 
@@ -288,8 +288,8 @@ func keep_server_day(date: String, day: Dictionary) -> void:
 
 
 ## Keep what the site said is in force: its date, when that day ends, featured levels and looks.
-func keep_state(today: String, until: int, cfg: Dictionary) -> void:
-	data.state = {"today": today, "until": until, "config": cfg}
+func keep_state(today: String, until: int, cfg: Dictionary, renamed: Dictionary = {}) -> void:
+	data.state = {"today": today, "until": until, "config": cfg, "names": renamed, "at": int(Time.get_unix_time_from_system())}
 	Daily.server_today = today
 	Daily.server_until = until
 	save()
@@ -325,7 +325,38 @@ func day_for(date: String) -> Dictionary:
 		c = server_day(date)
 	if c == null:
 		c = bundled_day(date)
-	return c if c != null else Daily.gen_day(date)
+	var day: Dictionary = c if c != null else Daily.gen_day(date)
+	# A day's name and briefing can be changed after the fact, for any day, without touching the
+	# battle itself: the new words are laid over whatever the day came with.
+	var n = names().get(date)
+	if n is Dictionary and str(n.get("name", "")).strip_edges() != "":
+		day = day.duplicate()
+		day["name"] = str(n.name)
+		day["blurb"] = str(n.get("blurb", day.get("blurb", "")))
+	return day
+
+
+## New names and briefings for days, by date: {"2026-12-04": {"name": ..., "blurb": ...}}. The
+## admin sees the working copy; players get what the site has in force, or failing that what
+## shipped in the game's files. A day's leaderboard does not depend on its name.
+func names() -> Dictionary:
+	if is_admin():
+		return data.names
+	var live = data.state.get("names")
+	if live is Dictionary and not live.is_empty():
+		return live
+	var p = pub.get("names")
+	return p if p is Dictionary else {}
+
+
+func set_day_name(date: String, name: String, blurb: String) -> void:
+	data.names[date] = {"name": name.strip_edges().substr(0, 60), "blurb": blurb.strip_edges().substr(0, 240)}
+	save()
+
+
+func del_day_name(date: String) -> void:
+	data.names.erase(date)
+	save()
 
 
 func get_curated() -> Array:
