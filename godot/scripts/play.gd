@@ -708,21 +708,35 @@ func _num(v: float) -> String:
 ## The panel under the board: every stat and the ability of the selected unit, at 1 star or 2 stars.
 ## It is always there (showing the shop pick when nothing is selected) so the board never jumps.
 func _render_info() -> void:
-	if info.is_empty():
+	# An item picked in the shop is what the panel is about, until a unit or an enemy is clicked.
+	var item := sel_item if info.is_empty() and Sim.ITEMS.has(sel_item) else ""
+	if info.is_empty() and item == "":
 		info = {"t": sel, "star": 1, "foe": false}
-	var t: String = info.t
+	var t: String = sel if item != "" else str(info.t)
 	var d: Dictionary = Sim.defs[t]
-	var star: int = info.star
+	var star: int = 1 if item != "" else int(info.star)
+	var foe: bool = item == "" and bool(info.foe)
 	var m := 3.0 if star == 2 else 1.0
-	info_icon.texture = Sprites.tex(t)
-	info_icon.modulate = Sprites.tint_of(t)
 	var carried := ""
-	if not info.foe and pick >= 0 and pick < st.army.size():
-		carried = str(st.army[pick].get("i", ""))
-	info_name.text = str(d.name) + ((" · " + str(d.element)) if d.has("element") else "") + ("  (enemy)" if info.foe else "") + (("\n+ " + str(Sim.ITEMS[carried].name)) if Sim.ITEMS.has(carried) else "")
-	info_name.add_theme_color_override("font_color", UI.FOE if info.foe else UI.NAME)
-	info_tab1.visible = not info.foe
-	info_tab2.visible = not info.foe
+	if item != "":
+		info_icon.texture = Sprites.item_tex(item)
+		info_icon.modulate = Color.WHITE
+		info_name.text = str(Sim.ITEMS[item].name)
+		info_name.add_theme_color_override("font_color", UI.FG)
+	else:
+		info_icon.texture = Sprites.tex(t)
+		info_icon.modulate = Sprites.tint_of(t)
+		if not foe and pick >= 0 and pick < st.army.size():
+			carried = str(st.army[pick].get("i", ""))
+		info_name.text = str(d.name) + ((" · " + str(d.element)) if d.has("element") else "") + ("  (enemy)" if foe else "") + (("\n+ " + str(Sim.ITEMS[carried].name)) if Sim.ITEMS.has(carried) else "")
+		info_name.add_theme_color_override("font_color", UI.FOE if foe else UI.NAME)
+	# The star tabs keep their place when they do not apply (an enemy, an item): hidden, they
+	# would hand their width to the description and everything beside them would move.
+	for tb in [info_tab1, info_tab2]:
+		tb.visible = true
+		tb.disabled = foe or item != ""
+		tb.modulate.a = 0.0 if tb.disabled else 1.0
+		tb.mouse_filter = Control.MOUSE_FILTER_IGNORE if tb.disabled else Control.MOUSE_FILTER_STOP
 	info_tab1.button_pressed = star == 1
 	info_tab2.button_pressed = star == 2
 	UI.clear(info_stats)
@@ -737,8 +751,11 @@ func _render_info() -> void:
 	for pair in [["Health", "hp"], dmg, ["Atk speed", "aspd"], ["Defence", "def"], ["Magic res", "mr"], ["Mana", "mana"], ["Mana / sec", "mgen"], ["Range", "range"], ["Move", "speed"]]:
 		var val2 := Sim.star_stat(t, pair[1], star)
 		rows.append([pair[0], val2, not is_equal_approx(val2, Sim.star_stat(t, pair[1], 1)), "md" if pair[0] == "Magic dmg" else pair[1]])
-	if not info.foe:
+	if not foe:
 		rows.append(["Cost", float(d.cost) * m, true, "cost"])
+	if item != "":
+		# An item has no stats of its own, only what it costs.
+		rows = [["Cost", float(Sim.item_cost(item)), true, "cost"]]
 	# With the art pack each stat sits on a slip of pale paper in dark ink.
 	var paper := TsUi.on() and TsUi.tex("paper.png") != null
 	for row in rows:
@@ -789,6 +806,17 @@ func _render_info() -> void:
 			info_stats.add_child(slip)
 		else:
 			info_stats.add_child(v)
+	if item != "":
+		# The one slip stays a slip's width, at the left, where a unit's first stat is.
+		for i in 9:
+			var pad := Control.new()
+			pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			info_stats.add_child(pad)
+		info_ab_icon.texture = null
+		var about := Sim.item_about(item)
+		info_ab_lbl.tooltip_text = "%s: %s" % [Sim.ITEMS[item].name, about]
+		info_ab_lbl.text = "[color=#%s]%s:[/color] %s" % [ABILITY_NAME.to_html(false), Sim.ITEMS[item].name, _ability_rich(about)]
+		return
 	info_ab_icon.texture = Sprites.ability_tex(t)
 	var desc := Sim.ability_desc(t, m)
 	info_ab_lbl.tooltip_text = "%s: %s" % [d.ability, desc]
