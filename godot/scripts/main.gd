@@ -17,6 +17,7 @@ var live_poll: Timer
 var next_lbl: Label
 ## Sits over the right end of the tab bar: the countdown and, for the developer, the publish buttons.
 var corner: HBoxContainer
+var sound_box: PanelContainer
 
 
 func _ready() -> void:
@@ -72,14 +73,6 @@ func _ready() -> void:
 			pub_msg.text = err if err != "" else "Published. Rebuild the browser version to send it out.")
 		UI.compact(pub_btn)
 		corner.add_child(pub_btn)
-	# One button steps through the sound choices: everything, no music, nothing.
-	var snd_btn := UI.button(Sfx.label(), func(): pass)
-	snd_btn.pressed.connect(func():
-		Sfx.cycle()
-		snd_btn.text = Sfx.label()
-		_place_corner.call_deferred())
-	UI.compact(snd_btn)
-	corner.add_child(snd_btn)
 	next_lbl = UI.label("", 13, UI.MUTED)
 	next_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	corner.add_child(next_lbl)
@@ -95,6 +88,7 @@ func _ready() -> void:
 	tabs.add_child(play)
 	# The briefing (name, attempts, best clear, Start) moves from the Play tab into the header.
 	play.brief.reparent(head)
+	_add_sound(head)
 	# The briefing lines itself up with the battlefield, so it follows the battlefield's space
 	# the moment that moves (the help book opening or closing), not a second later.
 	play.field.item_rect_changed.connect(_place_corner)
@@ -367,6 +361,9 @@ func _place_corner() -> void:
 		var head := play.brief.get_parent() as Control
 		var grass_right := play.field.global_position.x + play.field.size.x - (31.0 if TsUi.on() else 0.0)
 		var want := maxf(0.0, head.global_position.x + head.size.x - grass_right - 10.0)
+		# The sound panel stands after the briefing, at the header's right end.
+		if sound_box != null:
+			want = maxf(0.0, want - sound_box.size.x - float(head.get_theme_constant("separation")))
 		# Never by more than the header has to spare on the narrowest screen the game lays out
 		# for (1280 wide): with the help book open the header is nearly full, and a wider spacer
 		# would make the layout's minimum wider than that screen. Then the slips sit as far left
@@ -446,6 +443,10 @@ func _probe_min_size() -> void:
 func _snap(n: Node, path: String, out: Dictionary) -> void:
 	# Start swells on its own after ten seconds unpressed; that is not a click moving it.
 	if play != null and n == play.start_btn:
+		return
+	# The name is one line, or two when the unit carries an item, centred in a row of fixed
+	# height: its own box changes with its text and nothing around it does.
+	if play != null and n == play.info_name:
 		return
 	if n is Control:
 		if not (n as Control).is_visible_in_tree():
@@ -548,3 +549,104 @@ func _probe_ghost() -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/ghost_%s.png" % [shots, st[0]])
 	get_tree().quit(0)
+
+
+## The sound panel at the header's right end: a note to click for mute, and a slider under it
+## for the volume. With the art pack it is a slip of paper like the ones beside it.
+func _add_sound(head: Control) -> void:
+	sound_box = PanelContainer.new()
+	sound_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var paper := TsUi.on() and TsUi.tex("paper.png") != null
+	if paper:
+		var sb := TsUi.slip()
+		sb.content_margin_left = 10.0
+		sb.content_margin_right = 10.0
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 7.0
+		sound_box.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	sound_box.add_child(v)
+	var note := TsUi.tex("music.png") if TsUi.on() else null
+	var btn := Button.new()
+	btn.flat = true
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.custom_minimum_size = Vector2(64, 30)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var icon := TextureRect.new()
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.texture = note
+	btn.add_child(icon)
+	# Muted: the note fades and a red cross is laid over it.
+	var cross := TextureRect.new()
+	cross.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cross.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cross.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	cross.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cross.texture = TsUi.tex("cross.png") if TsUi.on() else null
+	btn.add_child(cross)
+	var ink := Color("3b2a1a") if paper else UI.FG
+	if note == null:
+		btn.add_theme_color_override("font_color", ink)
+		btn.add_theme_color_override("font_hover_color", ink)
+		btn.add_theme_font_size_override("font_size", 12)
+	v.add_child(btn)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = Sfx.volume
+	slider.custom_minimum_size = Vector2(64, 14)
+	slider.focus_mode = Control.FOCUS_NONE
+	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	slider.tooltip_text = "Volume"
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("7d6848") if paper else Color("3a3550")
+	track.set_corner_radius_all(3)
+	track.content_margin_top = 3.0
+	track.content_margin_bottom = 3.0
+	var fill := track.duplicate() as StyleBoxFlat
+	fill.bg_color = Color("1c6ea6") if paper else UI.GOLD
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", fill)
+	slider.add_theme_stylebox_override("grabber_area_highlight", fill)
+	# The knob: a small round dot, drawn here so it is the same with and without the art pack.
+	var dot := Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
+	for y in 14:
+		for x in 14:
+			var d := Vector2(x - 6.5, y - 6.5).length()
+			if d <= 6.5:
+				dot.set_pixel(x, y, Color("3b2a1a") if d > 4.5 else Color("f4e9c9"))
+	var knob := ImageTexture.create_from_image(dot)
+	for k in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		slider.add_theme_icon_override(k, knob)
+	v.add_child(slider)
+	var show := func():
+		var off: bool = Sfx.muted or Sfx.volume <= 0.0
+		icon.modulate.a = 0.35 if off else 1.0
+		cross.visible = off
+		btn.text = ("Muted" if off else "Sound") if note == null else ""
+		btn.tooltip_text = "Sound is off. Click to turn it on." if off else "Sound is on. Click to mute."
+	btn.pressed.connect(func():
+		# With the slider at nothing, the note brings the sound back at a level that can be heard.
+		if Sfx.volume <= 0.0:
+			slider.value = 0.5
+			Sfx.set_muted(false)
+		else:
+			Sfx.set_muted(not Sfx.muted)
+		show.call())
+	slider.value_changed.connect(func(val: float):
+		Sfx.set_volume(val)
+		if val > 0.0 and Sfx.muted:
+			Sfx.set_muted(false)
+		show.call())
+	show.call()
+	head.add_child(sound_box)
+	sound_box.resized.connect(_place_corner)
