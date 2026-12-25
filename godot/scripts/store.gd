@@ -76,7 +76,22 @@ func hosted() -> bool:
 		return false
 	if _force_server:
 		return true
-	return not (_host == "localhost" or _host == "127.0.0.1" or _host == "[::1]" or _host.ends_with(".localhost") or _host == "")
+	if _host == "localhost" or _host == "127.0.0.1" or _host == "[::1]" or _host.ends_with(".localhost") or _host == "":
+		return false
+	# An admin copy served to the home network (tools/admin_server.py with WARBANDLE_BIND set) is a
+	# development copy too. A private address can never be the real site.
+	return not _private_host(_host)
+
+
+## True for an address that only exists inside a private network: 10.x.x.x, 192.168.x.x,
+## 172.16.x.x to 172.31.x.x.
+static func _private_host(h: String) -> bool:
+	if not h.is_valid_ip_address() or h.contains(":"):
+		return false
+	var p := h.split(".")
+	var a := int(p[0])
+	var b := int(p[1])
+	return a == 10 or (a == 192 and b == 168) or (a == 172 and b >= 16 and b <= 31)
 
 
 ## Who gets the developer tabs (Scenarios, Units):

@@ -72,6 +72,14 @@ func _ready() -> void:
 			pub_msg.text = err if err != "" else "Published. Rebuild the browser version to send it out.")
 		UI.compact(pub_btn)
 		corner.add_child(pub_btn)
+	# One button steps through the sound choices: everything, no music, nothing.
+	var snd_btn := UI.button(Sfx.label(), func(): pass)
+	snd_btn.pressed.connect(func():
+		Sfx.cycle()
+		snd_btn.text = Sfx.label()
+		_place_corner.call_deferred())
+	UI.compact(snd_btn)
+	corner.add_child(snd_btn)
 	next_lbl = UI.label("", 13, UI.MUTED)
 	next_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	corner.add_child(next_lbl)
@@ -240,6 +248,8 @@ func _ready() -> void:
 		_probe_min_size.call_deferred()
 	if OS.get_cmdline_user_args().has("--click-shift"):
 		_probe_click_shift.call_deferred()
+	if OS.get_cmdline_user_args().has("--ghost"):
+		_probe_ghost.call_deferred()
 
 
 func _add_admin() -> void:
@@ -510,3 +520,31 @@ func _probe_click_shift() -> void:
 			prev = now
 	print("SHIFT RESULT: %s" % ("nothing moves" if bad == 0 else "%d clicks move something" % bad))
 	get_tree().quit(1 if bad > 0 else 0)
+
+
+## Test hook (--ghost --shots=<dir>): move the pointer over the board with a unit picked in the
+## shop, then with an item picked, and save a picture of each.
+func _probe_ghost() -> void:
+	var shots := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			shots = a.get_slice("=", 1)
+	for i in 10:
+		await get_tree().process_frame
+	var steps := [["unit", func(): play._on_shop("fighter")], ["item", func(): play._on_item("fire")]]
+	for st in steps:
+		st[1].call()
+		var at: Vector2 = play.board.get_global_rect().position + play.board.size * Vector2(0.22, 0.6)
+		for d in [Vector2(-6, 0), Vector2.ZERO]:
+			var mv := InputEventMouseMotion.new()
+			mv.position = at + d
+			mv.global_position = at + d
+			get_viewport().push_input(mv, true)
+			await get_tree().process_frame
+		for i in 4:
+			await get_tree().process_frame
+		print("GHOST %s visible=%s at=%s" % [st[0], play.board._ghost.visible, play.board._ghost.position])
+		if shots != "":
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/ghost_%s.png" % [shots, st[0]])
+	get_tree().quit(0)

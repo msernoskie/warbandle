@@ -1,0 +1,118 @@
+extends Node
+## Sound effects and music (autoload "Sfx"). Every sound is named for what happens in the game,
+## not for its file, so a sound can be swapped here without touching the callers:
+##
+##     Sfx.play("hit")        Sfx.music("battle")
+##
+## The files are from the Ninja Adventure asset pack by Pixel-boy and AAA, which is CC0 (see
+## assets/audio/LICENSE.txt). A missing file is simply silent.
+##
+## The player's choice (everything, no music, nothing) is kept in the profile.
+
+const DIR := "res://assets/audio/"
+## Several files for one name: one is picked at random each time.
+const SOUNDS := {
+	"pick": ["sfx/Menu1.wav"],
+	"place": ["sfx/Menu3.wav"],
+	"give": ["sfx/Bonus.wav"],
+	"sell": ["sfx/Coin.wav"],
+	"merge": ["sfx/PowerUp1.wav"],
+	"split": ["sfx/Menu5.wav"],
+	"error": ["sfx/Cancel.wav"],
+	"start": ["sfx/Accept.wav"],
+	"hit": ["sfx/Hit1.wav", "sfx/Hit2.wav", "sfx/Hit3.wav", "sfx/Hit4.wav"],
+	"die": ["sfx/Kill.wav"],
+	"cast": ["sfx/Magic1.wav"],
+	"buff": ["sfx/PowerUp2.wav"],
+	"heal": ["sfx/Magic2.wav"],
+	"boom": ["sfx/Explosion.wav", "sfx/Explosion2.wav", "sfx/Explosion3.wav"],
+	"fizz": ["sfx/MiniImpact.wav"],
+	"fuse": ["sfx/Alert.wav"],
+	"win": ["sfx/Success1.wav"],
+	"lose": ["sfx/GameOver.wav"],
+}
+const MUSIC := {"setup": "music/Village.ogg", "battle": "music/Fight.ogg"}
+## The least time, in seconds, between two plays of the same sound. A battle can land a dozen
+## hits in one frame; played all at once they are only noise.
+const GAP := {"hit": 0.07, "die": 0.09, "boom": 0.12, "cast": 0.12, "fizz": 0.12, "heal": 0.2, "pick": 0.03}
+## How loud each sound is beside the others, in decibels.
+const TRIM := {"hit": -6.0, "die": -3.0, "pick": -4.0, "place": -4.0, "fizz": -6.0}
+const SFX_DB := -8.0
+const MUSIC_DB := -17.0
+const MODES := ["Sound: on", "Sound: no music", "Sound: off"]
+
+var _streams := {}
+var _last := {}
+var _pool: Array = []
+var _music: AudioStreamPlayer
+var _track := ""
+## 0 everything, 1 no music, 2 nothing.
+var mode := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mode = clampi(int(Store.data.profile.get("sound", 0)), 0, 2)
+	for k in SOUNDS:
+		var list: Array = []
+		for f in SOUNDS[k]:
+			if ResourceLoader.exists(DIR + f):
+				list.append(load(DIR + f))
+		_streams[k] = list
+	for i in 8:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_pool.append(p)
+	_music = AudioStreamPlayer.new()
+	_music.volume_db = MUSIC_DB
+	add_child(_music)
+
+
+func play(sound: String) -> void:
+	if mode == 2 or DisplayServer.get_name() == "headless":
+		return
+	var list: Array = _streams.get(sound, [])
+	if list.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_last.get(sound, -10.0)) < float(GAP.get(sound, 0.0)):
+		return
+	_last[sound] = now
+	for p: AudioStreamPlayer in _pool:
+		if not p.playing:
+			p.stream = list[randi() % list.size()]
+			p.volume_db = SFX_DB + float(TRIM.get(sound, 0.0))
+			p.pitch_scale = randf_range(0.94, 1.06) if sound == "hit" else 1.0
+			p.play()
+			return
+
+
+## Play a track on a loop. Asking for the track that is already playing changes nothing.
+func music(track: String) -> void:
+	_track = track
+	if mode != 0 or DisplayServer.get_name() == "headless":
+		_music.stop()
+		return
+	var f := DIR + str(MUSIC.get(track, ""))
+	if not MUSIC.has(track) or not ResourceLoader.exists(f):
+		_music.stop()
+		return
+	var s: AudioStream = load(f)
+	if _music.stream == s and _music.playing:
+		return
+	if s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = true
+	_music.stream = s
+	_music.play()
+
+
+## Step to the next choice (everything, no music, nothing) and remember it.
+func cycle() -> void:
+	mode = (mode + 1) % MODES.size()
+	Store.data.profile["sound"] = mode
+	Store.save()
+	music(_track)
+
+
+func label() -> String:
+	return MODES[mode]

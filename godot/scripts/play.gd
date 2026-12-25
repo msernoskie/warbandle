@@ -574,6 +574,7 @@ func boot() -> void:
 	info = {}
 	sel_item = ""
 	result.hide()
+	Sfx.music("setup")
 	test_bar.visible = sandbox != null or challenge != null or picked != ""
 	if sandbox != null:
 		eyebrow.text = "TEST SCENARIO"
@@ -675,9 +676,12 @@ func refresh() -> void:
 		_pulse(not merge_btn.disabled)
 		split_btn.disabled = int(a.s) != 2 or Daily.free_cells(st.army, Daily.blocked_cells(day.get("terrain", []))).size() < 2
 		sell_btn.disabled = false
-	if sel_item != "":
-		act_lbl.text = "%s picked. Click a unit to give it to them, or a unit that has one to take it back." % str(Sim.ITEMS[sel_item].name)
-		act_lbl.add_theme_color_override("font_color", UI.GOLD)
+	# What the next click on the board would place rides under the pointer, half see-through:
+	# the picked item, or the shop unit when there is gold for it and no unit is being moved.
+	var ghost_unit := ""
+	if phase == "setup" and gold >= 0 and sel_item == "" and pick < 0 and spent() + int(Sim.defs[sel].cost) <= gold:
+		ghost_unit = sel
+	board.set_ghost(ghost_unit, sel_item if phase == "setup" and gold >= 0 else "")
 	if _msg != "":
 		act_lbl.text = _msg
 		act_lbl.add_theme_color_override("font_color", UI.FG)
@@ -936,26 +940,33 @@ func _on_cell(c: int, r: int) -> void:
 			if cur == sel_item:
 				u["i"] = ""
 				say("%s taken back." % iname)
+				Sfx.play("pick")
 			else:
 				var delta := Sim.item_cost(sel_item) - Sim.item_cost(cur)
 				if spent() + delta > gold:
 					say("Not enough gold for the %s." % iname.to_lower())
+					Sfx.play("error")
 				else:
 					u["i"] = sel_item
 					sel_item = ""
+					Sfx.play("give")
 		persist()
 		refresh()
 		return
 	if i >= 0:
 		pick = -1 if pick == i else i
+		Sfx.play("pick")
 	elif pick >= 0:
 		st.army[pick].c = c
 		st.army[pick].r = r
 		pick = -1
+		Sfx.play("place")
 	elif spent() + int(Sim.defs[sel].cost) > gold:
 		say("Not enough gold for the %s. Right click a unit to sell it." % str(Sim.defs[sel].name).to_lower())
+		Sfx.play("error")
 	else:
 		st.army.append({"t": sel, "c": c, "r": r, "s": 1})
+		Sfx.play("place")
 	info = {"t": str(st.army[pick].t), "star": int(st.army[pick].s), "foe": false} if pick >= 0 else {}
 	persist()
 	refresh()
@@ -995,6 +1006,7 @@ func _on_right(c: int, r: int) -> void:
 	if i < 0:
 		return
 	st.army.remove_at(i)
+	Sfx.play("sell")
 	pick = -1
 	info = {}
 	say("")
@@ -1011,11 +1023,14 @@ func _act(what: String) -> void:
 		"merge":
 			if Daily.merge_at(st.army, pick):
 				say("Merged into a 2-star %s with triple health and attack." % nm)
+				Sfx.play("merge")
 		"split":
 			if Daily.split_at(st.army, pick, Daily.blocked_cells(day.get("terrain", []))):
 				say("Split back into three.")
+				Sfx.play("split")
 		"sell":
 			st.army.remove_at(pick)
+			Sfx.play("sell")
 	pick = -1
 	info = {}
 	persist()
@@ -1023,6 +1038,7 @@ func _act(what: String) -> void:
 
 
 func _on_shop(t: String) -> void:
+	Sfx.play("pick")
 	sel = t
 	sel_item = ""
 	pick = -1
@@ -1031,6 +1047,7 @@ func _on_shop(t: String) -> void:
 
 
 func _on_item(k: String) -> void:
+	Sfx.play("pick")
 	sel_item = "" if sel_item == k else k
 	pick = -1
 	info = {}
@@ -1088,6 +1105,8 @@ func _on_start() -> void:
 	say("")
 	sim = Sim.make(st.army, day.enemies, true, day.get("terrain", []))
 	phase = "battle"
+	Sfx.play("start")
+	Sfx.music("battle")
 	acc = 0.0
 	board.show_battle(sim)
 	refresh()
@@ -1116,6 +1135,8 @@ func _process(delta: float) -> void:
 
 func _finish() -> void:
 	phase = "done"
+	Sfx.play("win" if sim.result == "win" else "lose")
+	Sfx.music("setup")
 	last = {"result": sim.result, "time": sim.time(), "enemies_left": sim.foes_left}
 	var t := sim.time()
 	if sim.result == "win":

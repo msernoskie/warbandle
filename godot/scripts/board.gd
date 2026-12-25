@@ -42,6 +42,13 @@ var _press_pos := Vector2.ZERO
 var _dragging := false
 var _drag_view: UnitView = null
 var _hover := Vector2i(-1, -1)
+## What a click would place: a unit type or an item, shown half see-through under the pointer.
+var _ghost_unit := ""
+var _ghost_item := ""
+var _ghost: Node2D
+var _ghost_made := ""
+var _mouse_in := false
+var _mouse_pos := Vector2.ZERO
 var _gold_tw: Tween = null
 var sim: Sim = null
 var _views: Array = []
@@ -63,6 +70,14 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_layer = Node2D.new()
 	add_child(_layer)
+	_ghost = Node2D.new()
+	_ghost.z_index = 40
+	_ghost.modulate.a = 0.5
+	_ghost.hide()
+	add_child(_ghost)
+	mouse_exited.connect(func():
+		_mouse_in = false
+		_place_ghost())
 	# The gold badge: what is left, a coin, "of", the total, a coin. With the art pack it sits on
 	# the folded paper banner in dark ink; without it, on a plain dark box in gold.
 	_gold = PanelContainer.new()
@@ -296,19 +311,23 @@ func consume(animate: bool) -> void:
 					var u: Sim.U = sim.units[e.id]
 					var v: UnitView = _views[e.id]
 					v.hit(Vector2(-1, 0) if u.team == 0 else Vector2(1, 0))
+					Sfx.play("hit")
 					v.set_hp(maxf(0.0, u.hp / u.mhp))
 					if e.amt >= 1.0:
 						_pop(str(int(round(e.amt))), v.position + Vector2(0, -cell * 0.5), Color("c9b6ff") if e.magic else Color("ece6d8"), 12)
 				"item":
 					_spawn_fx("heal", _views[e.id].position, cell * 2.4)
+					Sfx.play("heal")
 				"fuse":
 					var fz: UnitView = _views[e.id]
 					fz.cast_flash()
 					fz._play("attack")
+					Sfx.play("fuse")
 					_pop("!", fz.position + Vector2(0, -cell * 0.9), Color("ff5a4a"), 22)
 				"die":
 					var dv: UnitView = _views[e.id]
 					dv.die()
+					Sfx.play("die")
 					_spawn_fx("dead", dv.position, cell * 1.7)
 					# When the skull has played out and the body is gone, a puff of dust is left.
 					var gone_at: Vector2 = dv.position
@@ -325,15 +344,18 @@ func consume(animate: bool) -> void:
 					var c: UnitView = _views[e.id]
 					c.cast_flash()
 					c.show_ability()
+					Sfx.play("buff" if e.name == "Shield Wall" or e.name == "War Cry" else "cast")
 					if e.r > 0.0:
 						_fx.append({"p": c.position, "r": float(e.r), "t": 0.0, "col": Color("f4c64b")})
 						_spawn_fx("dust", c.position + Vector2(0, cell * 0.25), float(e.r) * cell * 0.9, Color(1, 1, 1, 0.7))
 					if e.name == "Shield Wall" or e.name == "War Cry":
 						_spawn_fx("heal", c.position, cell * 2.6)
 				"fizz":
+					Sfx.play("fizz")
 					_fx.append({"p": Vector2(e.x, e.y) * cell, "r": 0.35, "t": 0.0, "col": Color("c9b6ff")})
 					_spawn_fx("dust", Vector2(e.x, e.y) * cell, cell * 0.7)
 				"boom":
+					Sfx.play("boom")
 					var el := int(e.get("elem", 0))
 					var ring := Color("ff9a3c")
 					var tint := Color.WHITE
@@ -574,6 +596,46 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(0, 22), "%.2fs" % sim.time(), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 10, 16, Color("ece6d8"))
 
 
+## Say what the next click on the board would place: a unit from the shop, or an item. Empty for
+## both when a click would place nothing (no gold for it, a battle running, a unit being moved).
+func set_ghost(unit: String, item: String) -> void:
+	if unit == _ghost_unit and item == _ghost_item:
+		return
+	_ghost_unit = unit
+	_ghost_item = item
+	_place_ghost()
+
+
+## The ghost follows the pointer while it is over the board, and is built again only when what it
+## shows, or the size of a square, changes.
+func _place_ghost() -> void:
+	var want := ""
+	if _mouse_in and sim == null and not editor and not _dragging:
+		want = ("item:" + _ghost_item) if _ghost_item != "" else _ghost_unit
+	if want == "":
+		_ghost.hide()
+		return
+	var made := "%s@%d" % [want, int(cell)]
+	if made != _ghost_made:
+		_ghost_made = made
+		for c in _ghost.get_children():
+			_ghost.remove_child(c)
+			c.queue_free()
+		if _ghost_item != "":
+			var sp := Sprite2D.new()
+			sp.texture = Sprites.item_tex(_ghost_item)
+			sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			var side := maxf(1.0, float(maxi(sp.texture.get_width(), sp.texture.get_height())))
+			sp.scale = Vector2.ONE * (cell * 0.6 / side)
+			_ghost.add_child(sp)
+		else:
+			var v := UnitView.new()
+			_ghost.add_child(v)
+			v.setup(_ghost_unit, 0, 1, cell, false)
+	_ghost.position = _mouse_pos
+	_ghost.show()
+
+
 func _cell_at(pos: Vector2) -> Vector2i:
 	return Vector2i(int(floor(pos.x / cell)), int(floor((pos.y - PAD_T * cell) / cell)))
 
@@ -585,6 +647,10 @@ func _inside(p: Vector2i) -> bool:
 ## A press and release on the same square is a click. Pressing one of your own units while placing
 ## and moving the pointer picks it up; letting go over another square drops it there.
 func _gui_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseMotion or ev is InputEventMouseButton:
+		_mouse_in = true
+		_mouse_pos = ev.position
+		_place_ghost.call_deferred()
 	if ev is InputEventMouseButton:
 		var p := _cell_at(ev.position)
 		if ev.button_index == MOUSE_BUTTON_RIGHT:

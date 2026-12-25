@@ -11,3 +11,10 @@ the files, so they are not committed here and `godot/assets/ts/` is ignored by g
 
 Do not commit anything under `godot/assets/ts/`, and do not add art to the repository unless
 its licence allows redistribution (CC0 or similar). Say where it came from in this file.
+
+# Sound credits
+
+Everything under `audio/` comes from the "Ninja Adventure" asset pack by Pixel-boy and AAA
+(https://pixel-boy.itch.io/ninja-adventure-asset-pack), which is CC0: free to use and share,
+no credit required. Its licence is kept beside the files in `audio/LICENSE.txt`. Which file plays
+for which event is listed in `scripts/sfx.gd`.
