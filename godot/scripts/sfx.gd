@@ -7,7 +7,7 @@ extends Node
 ## The files are from the Ninja Adventure asset pack by Pixel-boy and AAA, which is CC0 (see
 ## assets/audio/LICENSE.txt). A missing file is simply silent.
 ##
-## The player's choice (everything, no music, nothing) is kept in the profile.
+## The player's volume and whether sound is muted are kept in the profile.
 
 const DIR := "res://assets/audio/"
 ## Several files for one name: one is picked at random each time.
@@ -39,20 +39,22 @@ const GAP := {"hit": 0.07, "die": 0.09, "boom": 0.12, "cast": 0.12, "fizz": 0.12
 const TRIM := {"hit": -6.0, "die": -3.0, "pick": -4.0, "place": -4.0, "fizz": -6.0}
 const SFX_DB := -8.0
 const MUSIC_DB := -17.0
-const MODES := ["Sound: on", "Sound: no music", "Sound: off"]
 
 var _streams := {}
 var _last := {}
 var _pool: Array = []
 var _music: AudioStreamPlayer
 var _track := ""
-## 0 everything, 1 no music, 2 nothing.
-var mode := 0
+## How loud everything is, from 0 to 1, and whether it is switched off altogether.
+var volume := 0.8
+var muted := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	mode = clampi(int(Store.data.profile.get("sound", 0)), 0, 2)
+	volume = clampf(float(Store.data.profile.get("volume", 0.8)), 0.0, 1.0)
+	# "sound" is the older three-way choice; its last value meant everything off.
+	muted = bool(Store.data.profile.get("muted", int(Store.data.profile.get("sound", 0)) == 2))
 	for k in SOUNDS:
 		var list: Array = []
 		for f in SOUNDS[k]:
@@ -66,10 +68,11 @@ func _ready() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = MUSIC_DB
 	add_child(_music)
+	_apply()
 
 
 func play(sound: String) -> void:
-	if mode == 2 or DisplayServer.get_name() == "headless":
+	if muted or volume <= 0.0 or DisplayServer.get_name() == "headless":
 		return
 	var list: Array = _streams.get(sound, [])
 	if list.is_empty():
@@ -90,7 +93,7 @@ func play(sound: String) -> void:
 ## Play a track on a loop. Asking for the track that is already playing changes nothing.
 func music(track: String) -> void:
 	_track = track
-	if mode != 0 or DisplayServer.get_name() == "headless":
+	if muted or DisplayServer.get_name() == "headless":
 		_music.stop()
 		return
 	var f := DIR + str(MUSIC.get(track, ""))
@@ -114,13 +117,22 @@ func music(track: String) -> void:
 	_music.play()
 
 
-## Step to the next choice (everything, no music, nothing) and remember it.
-func cycle() -> void:
-	mode = (mode + 1) % MODES.size()
-	Store.data.profile["sound"] = mode
+## The volume and the mute switch act on everything at once, through the master bus.
+func _apply() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	AudioServer.set_bus_mute(0, muted or volume <= 0.0)
+
+
+func set_volume(v: float) -> void:
+	volume = clampf(v, 0.0, 1.0)
+	Store.data.profile["volume"] = volume
 	Store.save()
+	_apply()
+
+
+func set_muted(on: bool) -> void:
+	muted = on
+	Store.data.profile["muted"] = muted
+	Store.save()
+	_apply()
 	music(_track)
-
-
-func label() -> String:
-	return MODES[mode]
