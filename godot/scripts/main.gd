@@ -244,6 +244,8 @@ func _ready() -> void:
 		_probe_click_shift.call_deferred()
 	if OS.get_cmdline_user_args().has("--ghost"):
 		_probe_ghost.call_deferred()
+	if OS.get_cmdline_user_args().has("--no-gold"):
+		_probe_no_gold.call_deferred()
 
 
 func _add_admin() -> void:
@@ -398,6 +400,7 @@ func _probe_min_size() -> void:
 		"unit selected": func(): play._on_cell(0, 0),
 		"item picked": func(): play._on_item(Sim.ITEMS.keys()[0]),
 		"item on empty": func(): play._on_cell(1, 1),
+		"nothing selected": func(): play.deselect(),
 		"long message": func():
 			play.say(long_msg)
 			play.refresh(),
@@ -442,7 +445,8 @@ func _probe_min_size() -> void:
 ## slips themselves are left out.
 func _snap(n: Node, path: String, out: Dictionary) -> void:
 	# Start swells on its own after ten seconds unpressed; that is not a click moving it.
-	if play != null and n == play.start_btn:
+	# Merge and Sell pulse the same way while they are asking for a click.
+	if play != null and (n == play.start_btn or n == play.sell_btn or n == play.merge_btn):
 		return
 	# The name is one line, or two when the unit carries an item, centred in a row of fixed
 	# height: its own box changes with its text and nothing around it does.
@@ -490,6 +494,11 @@ func _probe_click_shift() -> void:
 		steps.append(["item " + k, func(): click.call(play.item_btns[k])])
 	for pair in [["shop", "tank"], ["item", "mana"], ["shop", "fighter"], ["item", "ice"], ["item", "ice"], ["shop", "mage"]]:
 		steps.append(["%s %s" % pair, func(): click.call((play.shop_btns if pair[0] == "shop" else play.item_btns)[pair[1]])])
+	# Nothing selected at all (as after a sale or a click on empty screen), then a pick again.
+	steps.append(["nothing selected", func(): play.deselect()])
+	steps.append(["shop archer", func(): click.call(play.shop_btns["archer"])])
+	steps.append(["click elsewhere", func(): click.call(play.act_lbl)])
+	steps.append(["item fire", func(): click.call(play.item_btns["fire"])])
 	var bad := 0
 	for closed in [false, true]:
 		play.book.set_collapsed(closed)
@@ -551,6 +560,60 @@ func _probe_ghost() -> void:
 	get_tree().quit(0)
 
 
+## Test hook (--no-gold --shots=<dir>): buy tanks until the gold runs out, click once more, and
+## save a picture at the height of the red flash and another after it has faded.
+func _probe_no_gold() -> void:
+	var shots := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			shots = a.get_slice("=", 1)
+	for i in 10:
+		await get_tree().process_frame
+	# The army on the board is the player's own for the day: it is put back at the end.
+	var army_was: Array = play.st.army.duplicate(true)
+	play._on_shop("tank")
+	var at: Vector2 = play.board.get_global_rect().position + play.board.size * Vector2(0.22, 0.6)
+	for d in [Vector2(-6, 0), Vector2.ZERO]:
+		var mv := InputEventMouseMotion.new()
+		mv.position = at + d
+		mv.global_position = at + d
+		get_viewport().push_input(mv, true)
+		await get_tree().process_frame
+	var cells: Array = Daily.free_cells(play.st.army, Daily.blocked_cells(play.day.get("terrain", [])))
+	var n := 0
+	while play.spent() + int(Sim.defs["tank"].cost) <= play.gold and n < cells.size():
+		play._on_cell(int(cells[n]) / Sim.ROWS, int(cells[n]) % Sim.ROWS)
+		n += 1
+	var before: int = play.st.army.size()
+	# The real pointer is somewhere else and takes the board's hover away, so put ours back.
+	for d in [Vector2(-6, 0), Vector2.ZERO]:
+		var mv := InputEventMouseMotion.new()
+		mv.position = at + d
+		mv.global_position = at + d
+		get_viewport().push_input(mv, true)
+	play._on_cell(int(cells[n]) / Sim.ROWS, int(cells[n]) % Sim.ROWS)
+	print("NOGOLD army %d -> %d, msg='%s', nudge=%s" % [before, play.st.army.size(), play._msg, play._sell_nudge_at])
+	await get_tree().create_timer(UI.RED_IN + 0.02).timeout
+	var amt := func(n: CanvasItem) -> float:
+		return float((n.material as ShaderMaterial).get_shader_parameter("amount")) if n.material is ShaderMaterial else 0.0
+	print("NOGOLD peak red: ghost=%.2f (visible=%s) card=%.2f gold=%.2f coin=%.2f" % [amt.call(play.board._ghost), play.board._ghost.visible, amt.call(play.shop_btns["tank"]), amt.call(play.board._g_left), amt.call(play.board._g_coins[0])])
+	if shots != "":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/nogold_peak.png" % shots)
+	await get_tree().create_timer(UI.RED_OUT + 0.3).timeout
+	print("NOGOLD after red: ghost=%.2f card=%.2f gold=%.2f coin=%.2f sell_scale=%s glow=%.2f" % [amt.call(play.board._ghost), amt.call(play.shop_btns["tank"]), amt.call(play.board._g_left), amt.call(play.board._g_coins[0]), play.sell_btn.scale, play._sell_glow.modulate.a])
+	if shots != "":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/nogold_after.png" % shots)
+	# Selling one puts the glow out.
+	play._on_right(int(cells[0]) / Sim.ROWS, int(cells[0]) % Sim.ROWS)
+	await get_tree().process_frame
+	print("NOGOLD sold: nudge=%s glow=%.2f" % [play._sell_nudge_at, play._sell_glow.modulate.a])
+	play.st.army = army_was
+	play.persist()
+	get_tree().quit(0)
+
+
 ## The sound panel at the header's right end: a note to click for mute, and a slider under it
 ## for the volume. With the art pack it is a slip of paper like the ones beside it.
 func _add_sound(head: Control) -> void:
@@ -602,7 +665,7 @@ func _add_sound(head: Control) -> void:
 	slider.min_value = 0.0
 	slider.max_value = 1.0
 	slider.step = 0.05
-	slider.value = Sfx.volume
+	slider.value = Sfx.level()
 	slider.custom_minimum_size = Vector2(64, 14)
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -629,23 +692,18 @@ func _add_sound(head: Control) -> void:
 		slider.add_theme_icon_override(k, knob)
 	v.add_child(slider)
 	var show := func():
-		var off: bool = Sfx.muted or Sfx.volume <= 0.0
+		var off: bool = Sfx.level() <= 0.0
+		# Muted, the slider stands at nothing; unmuted, it goes back to where it was.
+		slider.set_value_no_signal(Sfx.level())
 		icon.modulate.a = 0.35 if off else 1.0
 		cross.visible = off
 		btn.text = ("Muted" if off else "Sound") if note == null else ""
-		btn.tooltip_text = "Sound is off. Click to turn it on." if off else "Sound is on. Click to mute."
+		btn.tooltip_text = "Toggle mute"
 	btn.pressed.connect(func():
-		# With the slider at nothing, the note brings the sound back at a level that can be heard.
-		if Sfx.volume <= 0.0:
-			slider.value = 0.5
-			Sfx.set_muted(false)
-		else:
-			Sfx.set_muted(not Sfx.muted)
+		Sfx.set_muted(not Sfx.muted)
 		show.call())
 	slider.value_changed.connect(func(val: float):
 		Sfx.set_volume(val)
-		if val > 0.0 and Sfx.muted:
-			Sfx.set_muted(false)
 		show.call())
 	show.call()
 	head.add_child(sound_box)

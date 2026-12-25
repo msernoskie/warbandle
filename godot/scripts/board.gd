@@ -596,8 +596,16 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(0, 22), "%.2fs" % sim.time(), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 10, 16, Color("ece6d8"))
 
 
+## Not enough gold: the ghost under the pointer, the gold that is left and its coin all flash red.
+func flash_no_gold() -> void:
+	UI.flash_red(_ghost)
+	UI.flash_red(_g_left)
+	if not _g_coins.is_empty():
+		UI.flash_red(_g_coins[0])
+
+
 ## Say what the next click on the board would place: a unit from the shop, or an item. Empty for
-## both when a click would place nothing (no gold for it, a battle running, a unit being moved).
+## both when a click would place nothing (a battle running, a unit being moved).
 func set_ghost(unit: String, item: String) -> void:
 	if unit == _ghost_unit and item == _ghost_item:
 		return
