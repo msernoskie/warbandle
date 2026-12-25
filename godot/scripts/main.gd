@@ -238,6 +238,8 @@ func _ready() -> void:
 		tabs.current_tab = challenges.get_index()
 	if OS.get_cmdline_user_args().has("--min-size"):
 		_probe_min_size.call_deferred()
+	if OS.get_cmdline_user_args().has("--click-shift"):
+		_probe_click_shift.call_deferred()
 
 
 func _add_admin() -> void:
@@ -426,4 +428,85 @@ func _probe_min_size() -> void:
 			print("MIN %s book_%s %-16s min=%s view=%s field=%s info=%s" % ["ok  " if ok else "FAIL", "closed" if closed else "open", k, mn, get_viewport_rect().size, field.size, play.info_panel.size])
 	Store.data.profile["book_open"] = was
 	print("MIN RESULT: %s" % ("layout is steady" if bad == 0 else "%d states change or overflow the layout" % bad))
+	get_tree().quit(1 if bad > 0 else 0)
+
+
+## Where every control under a node sits on screen, keyed by its place in the tree. The stat
+## slips themselves are left out.
+func _snap(n: Node, path: String, out: Dictionary) -> void:
+	# Start swells on its own after ten seconds unpressed; that is not a click moving it.
+	if play != null and n == play.start_btn:
+		return
+	if n is Control:
+		if not (n as Control).is_visible_in_tree():
+			return
+		out[path] = [(n as Control).get_global_rect(), n.get_class(), str(n.get("text")).left(18) if n.get("text") != null else ""]
+	# The stat slips are rebuilt for whatever is shown; the row they sit in must not move.
+	if play != null and n == play.info_stats:
+		return
+	for i in n.get_child_count():
+		_snap(n.get_child(i), "%s/%d" % [path, i], out)
+
+
+## Test hook (--click-shift): click from unit to unit and item to item with real mouse clicks, and
+## report every control on the Play screen that moved or changed size from one click to the next.
+## With --shots=<dir> a picture of the screen is saved after each click.
+func _probe_click_shift() -> void:
+	var shots := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			shots = a.get_slice("=", 1)
+	var click := func(b: Control):
+		var at := b.get_global_rect().get_center()
+		var mv := InputEventMouseMotion.new()
+		mv.position = at
+		mv.global_position = at
+		get_viewport().push_input(mv, true)
+		for down in [true, false]:
+			var ev := InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = down
+			ev.position = at
+			ev.global_position = at
+			get_viewport().push_input(ev, true)
+	var steps: Array = []
+	steps.append(["place tank", func():
+		play._on_shop("tank")
+		play._on_cell(0, 0)])
+	for t in Sim.PLAYER_TYPES:
+		steps.append(["shop " + t, func(): click.call(play.shop_btns[t])])
+	for k in Sim.ITEMS:
+		steps.append(["item " + k, func(): click.call(play.item_btns[k])])
+	for pair in [["shop", "tank"], ["item", "mana"], ["shop", "fighter"], ["item", "ice"], ["item", "ice"], ["shop", "mage"]]:
+		steps.append(["%s %s" % pair, func(): click.call((play.shop_btns if pair[0] == "shop" else play.item_btns)[pair[1]])])
+	var bad := 0
+	for closed in [false, true]:
+		play.book.set_collapsed(closed)
+		var prev := {}
+		for st in steps:
+			st[1].call()
+			for i in 4:
+				await get_tree().process_frame
+			var now := {}
+			_snap(self, "", now)
+			var moved: Array = []
+			for k in now:
+				if prev.has(k) and prev[k][0] != now[k][0]:
+					moved.append("    %s %s '%s' %s -> %s" % [k, now[k][1], now[k][2], prev[k][0], now[k][0]])
+			if not prev.is_empty():
+				for k in now:
+					if not prev.has(k):
+						moved.append("    %s %s '%s' appeared" % [k, now[k][1], now[k][2]])
+				for k in prev:
+					if not now.has(k):
+						moved.append("    %s %s '%s' went away" % [k, prev[k][1], prev[k][2]])
+			print("SHIFT %s book_%s %-18s moved=%d" % ["ok  " if moved.is_empty() else "FAIL", "closed" if closed else "open", st[0], moved.size()])
+			if shots != "":
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/%s_%02d_%s.png" % [shots, "closed" if closed else "open", steps.find(st), str(st[0]).replace(" ", "_")])
+			for m in moved.slice(0, 12):
+				print(m)
+			bad += 1 if not moved.is_empty() else 0
+			prev = now
+	print("SHIFT RESULT: %s" % ("nothing moves" if bad == 0 else "%d clicks move something" % bad))
 	get_tree().quit(1 if bad > 0 else 0)
