@@ -24,8 +24,17 @@ Publishing is two steps, both asked for by the button in the game:
 
 Everything published starts with tomorrow's battle (Eastern time). A day that has started is
 never rewritten. The helper only listens on 127.0.0.1 and only takes posts from its own pages.
+
+To reach it from other machines on a private network (the admin panel in the warbandle-nightly
+container), set WARBANDLE_BIND=0.0.0.0. It then listens on every address of the machine, and
+still only takes posts from its own pages. There is no sign-in: anyone who can reach the port can
+publish, so never put it on a public address.
+
+A browser only runs the game from localhost or over HTTPS. For any other address, name a
+certificate and its key in WARBANDLE_TLS_CERT and WARBANDLE_TLS_KEY and both ports are served over
+HTTPS (a self-signed certificate works: the browser asks once whether to go on).
 """
-import datetime, http.server, json, os, re, shlex, subprocess, sys, threading, time, urllib.parse, zoneinfo
+import datetime, http.server, json, os, re, shlex, ssl, subprocess, sys, threading, time, urllib.parse, zoneinfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GODOT_DIR = os.path.join(ROOT, "godot")
@@ -33,6 +42,10 @@ EXPORT = os.path.join(GODOT_DIR, "export")
 DATA = os.path.join(GODOT_DIR, "data")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8780
 GODOT = os.environ.get("GODOT", "godot")
+BIND = os.environ.get("WARBANDLE_BIND", "127.0.0.1")
+TLS_CERT = os.environ.get("WARBANDLE_TLS_CERT", "")
+TLS_KEY = os.environ.get("WARBANDLE_TLS_KEY", "")
+SCHEME = "https" if TLS_CERT else "http"
 EAST = zoneinfo.ZoneInfo("America/New_York")
 SHARED = ["scenarios", "units", "looks2", "effects", "curated", "names"]
 ## Left behind once a publish that carried renames has been sent (see check()).
@@ -174,7 +187,13 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def own_origin(self):
         port = self.server.server_address[1]
-        return self.headers.get("Origin", "") in ("http://localhost:%d" % port, "http://127.0.0.1:%d" % port)
+        origin = self.headers.get("Origin", "")
+        if origin in ("http://localhost:%d" % port, "http://127.0.0.1:%d" % port):
+            return True
+        # Served to the network: a post must come from a page this same helper served, which is
+        # one whose address is the address the request was sent to.
+        host = self.headers.get("Host", "")
+        return BIND != "127.0.0.1" and host.endswith(":%d" % port) and origin == SCHEME + "://" + host
 
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
@@ -259,7 +278,11 @@ class H(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     for port in (PORT, PORT + 1):
-        s = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+        s = http.server.ThreadingHTTPServer((BIND, port), H)
+        if TLS_CERT:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(TLS_CERT, TLS_KEY or None)
+            s.socket = ctx.wrap_socket(s.socket, server_side=True)
         threading.Thread(target=s.serve_forever, daemon=True).start()
     print("admin copy:      http://localhost:%d/?admin" % PORT)
     print("player preview:  http://localhost:%d/?server   (tomorrow, after a check)" % (PORT + 1))

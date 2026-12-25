@@ -12,6 +12,7 @@ config/features=PackedStringArray("4.4")
 
 Store="*res://scripts/store.gd"
 Net="*res://scripts/net.gd"
+Sfx="*res://scripts/sfx.gd"
 
 [display]
 
