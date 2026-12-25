@@ -341,3 +341,48 @@ static func clear(node: Node) -> void:
 	for c in node.get_children():
 		node.remove_child(c)
 		c.queue_free()
+
+
+
+## The "no" flash: red comes on fast and fades back. Everything that flashes goes through
+## flash_red, so it all turns the same amount of red for the same time.
+const RED := Color("ff2a2a")
+## How far toward RED the colours go at the height of the flash (0 none, 1 all red).
+const RED_MIX := 0.55
+const RED_IN := 0.08
+const RED_OUT := 0.32
+## Mixes what is drawn toward red and leaves its transparency alone. A plain red modulate only
+## multiplies, which leaves a blue unit or dark ink looking much as it did.
+const RED_SHADER := "shader_type canvas_item;\nuniform vec3 red = vec3(1.0, 0.16, 0.16);\nuniform float amount = 0.0;\nvoid fragment() {\n\tCOLOR.rgb = mix(COLOR.rgb, red, amount);\n}\n"
+static var _red_shader: Shader
+
+
+## Flash a node, and everything drawn inside it, red and back.
+static func flash_red(n: CanvasItem) -> void:
+	if n == null or not n.is_inside_tree():
+		return
+	if _red_shader == null:
+		_red_shader = Shader.new()
+		_red_shader.code = RED_SHADER
+	if n.has_meta("red_tw") and n.get_meta("red_tw") is Tween and (n.get_meta("red_tw") as Tween).is_valid():
+		(n.get_meta("red_tw") as Tween).kill()
+	var mat := n.material as ShaderMaterial
+	if mat == null or mat.shader != _red_shader:
+		mat = ShaderMaterial.new()
+		mat.shader = _red_shader
+		mat.set_shader_parameter("red", Vector3(RED.r, RED.g, RED.b))
+		mat.set_shader_parameter("amount", 0.0)
+		n.material = mat
+	_share_material(n)
+	var tw := n.create_tween()
+	tw.tween_property(mat, "shader_parameter/amount", RED_MIX, RED_IN)
+	tw.tween_property(mat, "shader_parameter/amount", 0.0, RED_OUT)
+	tw.tween_callback(func(): n.material = null)
+	n.set_meta("red_tw", tw)
+
+
+static func _share_material(n: Node) -> void:
+	for c in n.get_children():
+		if c is CanvasItem:
+			(c as CanvasItem).use_parent_material = true
+		_share_material(c)

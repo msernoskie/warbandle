@@ -74,6 +74,11 @@ var field: Control
 var _glow: Panel
 var _glow_tw: Tween
 var _swell_tw: Tween
+var _sell_glow: Panel
+var _sell_glow_tw: Tween
+var _sell_swell_tw: Tween
+## What was spent when a buy last failed for want of gold, or -1. Sell glows until less is spent.
+var _sell_nudge_at := -1
 var book: Book
 
 
@@ -358,6 +363,19 @@ func _ready() -> void:
 	acts.add_child(gap)
 	for n in [merge_btn, split_btn, sell_btn]:
 		acts.add_child(n)
+	# The gold halo for Sell, the same as Start's, lit when a buy fails for want of gold.
+	_sell_glow = Panel.new()
+	_sell_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sell_glow.show_behind_parent = true
+	_sell_glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sgsb := StyleBoxFlat.new()
+	sgsb.bg_color = Color(1.0, 0.8, 0.3, 0.45)
+	sgsb.set_corner_radius_all(10)
+	sgsb.shadow_color = Color(1.0, 0.76, 0.2, 0.8)
+	sgsb.shadow_size = 14
+	_sell_glow.add_theme_stylebox_override("panel", sgsb)
+	_sell_glow.modulate.a = 0.0
+	sell_btn.add_child(_sell_glow)
 
 	var ip := UI.panel("")
 	info_panel = ip[0]
@@ -511,6 +529,44 @@ func _set_glow(on: bool) -> void:
 		_swell_tw.tween_property(start_btn, "scale", Vector2.ONE, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT))
 
 
+## A buy failed for want of gold. No words: the ghost under the pointer, the gold that is left
+## and the picked card all flash red together, and Sell lights up as the way out.
+func _no_gold() -> void:
+	Sfx.play("error")
+	board.flash_no_gold()
+	var card: Button = item_btns.get(sel_item) if sel_item != "" else shop_btns.get(sel)
+	if card != null:
+		UI.flash_red(card)
+	_sell_nudge_at = spent()
+	_nudge_sell(true)
+
+
+## Sell glows gold and swells and settles, as Start does when it has waited to be pressed.
+func _nudge_sell(on: bool) -> void:
+	if not on:
+		_sell_nudge_at = -1
+	if _sell_glow == null or on == (_sell_glow_tw != null):
+		return
+	if _sell_glow_tw != null:
+		_sell_glow_tw.kill()
+		_sell_glow_tw = null
+	if _sell_swell_tw != null:
+		_sell_swell_tw.kill()
+		_sell_swell_tw = null
+	sell_btn.scale = Vector2.ONE
+	if not on:
+		_sell_glow.modulate.a = 0.0
+		return
+	_sell_glow.modulate.a = 0.4
+	_sell_glow_tw = create_tween().set_loops()
+	_sell_glow_tw.tween_property(_sell_glow, "modulate:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_sell_glow_tw.tween_property(_sell_glow, "modulate:a", 0.4, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	sell_btn.pivot_offset = sell_btn.size / 2.0
+	_sell_swell_tw = create_tween().set_loops()
+	_sell_swell_tw.tween_property(sell_btn, "scale", Vector2(1.07, 1.07), 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_sell_swell_tw.tween_property(sell_btn, "scale", Vector2.ONE, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
 func _stat(parent: Node, title: String, col: Color) -> Label:
 	var v := VBoxContainer.new()
 	if TsUi.on() and TsUi.tex("paper.png") != null:
@@ -653,20 +709,16 @@ func refresh() -> void:
 		item_btns[k].button_pressed = k == sel_item
 	var a = st.army[pick] if phase == "setup" and pick >= 0 else null
 	if a == null:
-		var ready := _merge_ready()
-		if ready != "":
-			act_lbl.text = "Three %ss ready to merge. Click one of them, then press Merge." % str(Sim.defs[ready].name).to_lower()
-			act_lbl.add_theme_color_override("font_color", UI.GOLD)
-		else:
-			# How to play lives in the help book; this line is only for what is happening now.
-			act_lbl.text = ""
-			act_lbl.add_theme_color_override("font_color", UI.MUTED)
+		# No words here telling the player what to do next: how to play lives in the help book,
+		# and what can be done is shown by the thing itself (a glow, a ghost, a flash).
+		act_lbl.text = ""
+		act_lbl.add_theme_color_override("font_color", UI.MUTED)
 		_pulse(false)
 		merge_btn.disabled = true
 		split_btn.disabled = true
 		sell_btn.disabled = true
 	else:
-		act_lbl.text = "%s%s selected. Click an empty blue square to move it." % ["2-star " if int(a.s) == 2 else "", Sim.defs[a.t].name]
+		act_lbl.text = ""
 		var same := 0
 		for p in st.army:
 			if p.t == a.t and int(p.s) != 2:
@@ -677,10 +729,14 @@ func refresh() -> void:
 		split_btn.disabled = int(a.s) != 2 or Daily.free_cells(st.army, Daily.blocked_cells(day.get("terrain", []))).size() < 2
 		sell_btn.disabled = false
 	# What the next click on the board would place rides under the pointer, half see-through:
-	# the picked item, or the shop unit when there is gold for it and no unit is being moved.
+	# the picked item, or the shop unit when no unit is being moved. It stays when the gold has
+	# run short: a click then flashes it red.
 	var ghost_unit := ""
-	if phase == "setup" and gold >= 0 and sel_item == "" and pick < 0 and spent() + int(Sim.defs[sel].cost) <= gold:
+	if phase == "setup" and gold >= 0 and sel_item == "" and pick < 0 and sel != "":
 		ghost_unit = sel
+	# Sell stops asking for a click once something has been sold or the battle is on.
+	if _sell_nudge_at >= 0 and (phase != "setup" or spent() < _sell_nudge_at):
+		_nudge_sell(false)
 	board.set_ghost(ghost_unit, sel_item if phase == "setup" and gold >= 0 else "")
 	if _msg != "":
 		act_lbl.text = _msg
@@ -714,15 +770,22 @@ func _num(v: float) -> String:
 func _render_info() -> void:
 	# An item picked in the shop is what the panel is about, until a unit or an enemy is clicked.
 	var item := sel_item if info.is_empty() and Sim.ITEMS.has(sel_item) else ""
-	if info.is_empty() and item == "":
+	# Nothing picked anywhere: the panel keeps its size and says so.
+	var blank := info.is_empty() and item == "" and sel == ""
+	if info.is_empty() and item == "" and not blank:
 		info = {"t": sel, "star": 1, "foe": false}
-	var t: String = sel if item != "" else str(info.t)
+	# An item or the empty panel is about no unit; any unit will do for the numbers left unused.
+	var any_unit: String = sel if Sim.defs.has(sel) else str(Sim.defs.keys()[0])
+	var t: String = any_unit if item != "" or blank else str(info.t)
 	var d: Dictionary = Sim.defs[t]
-	var star: int = 1 if item != "" else int(info.star)
-	var foe: bool = item == "" and bool(info.foe)
+	var star: int = 1 if item != "" or blank else int(info.star)
+	var foe: bool = item == "" and not blank and bool(info.foe)
 	var m := 3.0 if star == 2 else 1.0
 	var carried := ""
-	if item != "":
+	if blank:
+		info_icon.texture = null
+		info_name.text = ""
+	elif item != "":
 		info_icon.texture = Sprites.item_tex(item)
 		info_icon.modulate = Color.WHITE
 		info_name.text = str(Sim.ITEMS[item].name)
@@ -738,7 +801,7 @@ func _render_info() -> void:
 	# would hand their width to the description and everything beside them would move.
 	for tb in [info_tab1, info_tab2]:
 		tb.visible = true
-		tb.disabled = foe or item != ""
+		tb.disabled = foe or item != "" or blank
 		tb.modulate.a = 0.0 if tb.disabled else 1.0
 		tb.mouse_filter = Control.MOUSE_FILTER_IGNORE if tb.disabled else Control.MOUSE_FILTER_STOP
 	info_tab1.button_pressed = star == 1
@@ -760,6 +823,9 @@ func _render_info() -> void:
 	if item != "":
 		# An item has no stats of its own, only what it costs.
 		rows = [["Cost", float(Sim.item_cost(item)), true, "cost"]]
+	elif blank:
+		# One slip, unseen, holds the row's height.
+		rows = [["Cost", 0.0, true, "cost"]]
 	# With the art pack each stat sits on a slip of pale paper in dark ink.
 	var paper := TsUi.on() and TsUi.tex("paper.png") != null
 	for row in rows:
@@ -810,13 +876,21 @@ func _render_info() -> void:
 			info_stats.add_child(slip)
 		else:
 			info_stats.add_child(v)
-	if item != "":
+	if item != "" or blank:
 		# The one slip stays a slip's width, at the left, where a unit's first stat is.
 		for i in 9:
 			var pad := Control.new()
 			pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			info_stats.add_child(pad)
 		info_ab_icon.texture = null
+	if blank:
+		for c in info_stats.get_children():
+			(c as Control).modulate.a = 0.0
+			_no_mouse(c)
+		info_ab_lbl.tooltip_text = ""
+		info_ab_lbl.text = ""
+		return
+	if item != "":
 		var about := Sim.item_about(item)
 		info_ab_lbl.tooltip_text = "%s: %s" % [Sim.ITEMS[item].name, about]
 		info_ab_lbl.text = "[color=#%s]%s:[/color] %s" % [ABILITY_NAME.to_html(false), Sim.ITEMS[item].name, _ability_rich(about)]
@@ -875,13 +949,6 @@ func _ones(t: String) -> int:
 	return n
 
 
-func _merge_ready() -> String:
-	for t in Sim.PLAYER_TYPES:
-		if _ones(t) >= 3:
-			return t
-	return ""
-
-
 ## The merge button breathes while a merge is on offer.
 func _pulse(on: bool) -> void:
 	if on == (_pulse_tw != null):
@@ -925,27 +992,22 @@ func _on_cell(c: int, r: int) -> void:
 		for e in day.enemies:
 			if int(floor(e.x)) == c and int(floor(e.y)) == r:
 				info = {"t": str(e.t), "star": 1, "foe": true}
-		say("" if not info.is_empty() else "Place units in the blue zone on the left.")
+		say("")
 		refresh()
 		return
 	var i := _unit_at(c, r)
 	say("")
 	if sel_item != "":
-		var iname := str(Sim.ITEMS[sel_item].name)
-		if i < 0:
-			say("Click one of your units to give it the %s." % iname.to_lower())
-		else:
+		if i >= 0:
 			var u: Dictionary = st.army[i]
 			var cur := str(u.get("i", ""))
 			if cur == sel_item:
 				u["i"] = ""
-				say("%s taken back." % iname)
 				Sfx.play("pick")
 			else:
 				var delta := Sim.item_cost(sel_item) - Sim.item_cost(cur)
 				if spent() + delta > gold:
-					say("Not enough gold for the %s." % iname.to_lower())
-					Sfx.play("error")
+					_no_gold()
 				else:
 					u["i"] = sel_item
 					sel_item = ""
@@ -961,9 +1023,11 @@ func _on_cell(c: int, r: int) -> void:
 		st.army[pick].r = r
 		pick = -1
 		Sfx.play("place")
+	elif sel == "":
+		# Nothing is picked in the shop, so an empty square has nothing to take.
+		pass
 	elif spent() + int(Sim.defs[sel].cost) > gold:
-		say("Not enough gold for the %s. Right click a unit to sell it." % str(Sim.defs[sel].name).to_lower())
-		Sfx.play("error")
+		_no_gold()
 	else:
 		st.army.append({"t": sel, "c": c, "r": r, "s": 1})
 		Sfx.play("place")
@@ -981,11 +1045,7 @@ func _on_drag(c0: int, r0: int, c1: int, r1: int) -> void:
 		refresh()
 		return
 	var tk := _terrain_at(c1, r1)
-	if c1 >= Sim.ZONE:
-		say("Units stay in the blue zone on the left.")
-	elif tk != "" and Sim.TERRAIN[tk].move:
-		say("Nothing can stand on %s." % str(Sim.TERRAIN[tk].name).to_lower())
-	else:
+	if c1 < Sim.ZONE and not (tk != "" and Sim.TERRAIN[tk].move):
 		var j := _unit_at(c1, r1)
 		if j >= 0:
 			st.army[j].c = c0
@@ -1007,6 +1067,9 @@ func _on_right(c: int, r: int) -> void:
 		return
 	st.army.remove_at(i)
 	Sfx.play("sell")
+	# After a sale nothing is selected, in the shop or on the board.
+	sel = ""
+	sel_item = ""
 	pick = -1
 	info = {}
 	say("")
@@ -1017,24 +1080,58 @@ func _on_right(c: int, r: int) -> void:
 func _act(what: String) -> void:
 	if phase != "setup" or pick < 0:
 		return
-	var nm := str(Sim.defs[st.army[pick].t].name).to_lower()
 	say("")
 	match what:
 		"merge":
 			if Daily.merge_at(st.army, pick):
-				say("Merged into a 2-star %s with triple health and attack." % nm)
 				Sfx.play("merge")
 		"split":
 			if Daily.split_at(st.army, pick, Daily.blocked_cells(day.get("terrain", []))):
-				say("Split back into three.")
 				Sfx.play("split")
 		"sell":
 			st.army.remove_at(pick)
 			Sfx.play("sell")
+			# After a sale nothing is selected, in the shop or on the board.
+			sel = ""
+			sel_item = ""
 	pick = -1
 	info = {}
 	persist()
 	refresh()
+
+
+## Let go of whatever is selected: the shop's unit or item, and the unit picked on the board.
+func deselect() -> void:
+	if sel == "" and sel_item == "" and pick < 0 and info.is_empty():
+		return
+	sel = ""
+	sel_item = ""
+	pick = -1
+	info = {}
+	say("")
+	refresh()
+
+
+## A click anywhere that is not the board, the info panel or something to press (a card, a
+## button, a slider, a text box) lets go of the selection.
+func _input(ev: InputEvent) -> void:
+	if not (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT):
+		return
+	if not is_visible_in_tree() or board == null:
+		return
+	var h: Node = get_viewport().gui_get_hovered_control()
+	while h != null:
+		if h == board or h == info_panel or h is BaseButton or h is Range or h is LineEdit or h is TextEdit:
+			return
+		h = h.get_parent()
+	deselect()
+
+
+static func _no_mouse(n: Node) -> void:
+	if n is Control:
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in n.get_children():
+		_no_mouse(c)
 
 
 func _on_shop(t: String) -> void:

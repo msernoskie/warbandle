@@ -39,20 +39,25 @@ const GAP := {"hit": 0.07, "die": 0.09, "boom": 0.12, "cast": 0.12, "fizz": 0.12
 const TRIM := {"hit": -6.0, "die": -3.0, "pick": -4.0, "place": -4.0, "fizz": -6.0}
 const SFX_DB := -8.0
 const MUSIC_DB := -17.0
+## Where the slider stands until the player moves it.
+const DEFAULT := 0.5
 
 var _streams := {}
 var _last := {}
 var _pool: Array = []
 var _music: AudioStreamPlayer
 var _track := ""
-## How loud everything is, from 0 to 1, and whether it is switched off altogether.
-var volume := 0.8
+## The volume the player chose, above 0 and up to 1, and whether sound is muted. Muting keeps
+## the volume, so that unmuting brings it back.
+var volume := DEFAULT
 var muted := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	volume = clampf(float(Store.data.profile.get("volume", 0.8)), 0.0, 1.0)
+	volume = clampf(float(Store.data.profile.get("volume", DEFAULT)), 0.0, 1.0)
+	if volume <= 0.0:
+		volume = DEFAULT
 	# "sound" is the older three-way choice; its last value meant everything off.
 	muted = bool(Store.data.profile.get("muted", int(Store.data.profile.get("sound", 0)) == 2))
 	for k in SOUNDS:
@@ -72,7 +77,7 @@ func _ready() -> void:
 
 
 func play(sound: String) -> void:
-	if muted or volume <= 0.0 or DisplayServer.get_name() == "headless":
+	if level() <= 0.0 or DisplayServer.get_name() == "headless":
 		return
 	var list: Array = _streams.get(sound, [])
 	if list.is_empty():
@@ -84,7 +89,7 @@ func play(sound: String) -> void:
 	for p: AudioStreamPlayer in _pool:
 		if not p.playing:
 			p.stream = list[randi() % list.size()]
-			p.volume_db = SFX_DB + float(TRIM.get(sound, 0.0))
+			p.volume_db = SFX_DB + float(TRIM.get(sound, 0.0)) + _gain_db()
 			p.pitch_scale = randf_range(0.94, 1.06) if sound == "hit" else 1.0
 			p.play()
 			return
@@ -93,7 +98,7 @@ func play(sound: String) -> void:
 ## Play a track on a loop. Asking for the track that is already playing changes nothing.
 func music(track: String) -> void:
 	_track = track
-	if muted or DisplayServer.get_name() == "headless":
+	if level() <= 0.0 or DisplayServer.get_name() == "headless":
 		_music.stop()
 		return
 	var f := DIR + str(MUSIC.get(track, ""))
@@ -117,22 +122,51 @@ func music(track: String) -> void:
 	_music.play()
 
 
-## The volume and the mute switch act on everything at once, through the master bus.
+## What the slider shows: nothing while muted, else the chosen volume.
+func level() -> float:
+	return 0.0 if muted else volume
+
+
+## The slider's place as decibels added to every sound. The ear hears loudness in ratios, so the
+## slider is squared: each step down sounds like a step. Half way is 6 dB under the sounds' own
+## levels and the top is 6 dB over.
+func _gain_db() -> float:
+	var l := level()
+	return linear_to_db(maxf(l * l * 2.0, 0.00001))
+
+
+## The level goes onto each player itself, the playing music included, and at nothing the music
+## stops: a browser does not reliably pass a bus's volume on to sounds that are already playing.
 func _apply() -> void:
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
-	AudioServer.set_bus_mute(0, muted or volume <= 0.0)
+	_music.volume_db = MUSIC_DB + _gain_db()
+	if level() <= 0.0:
+		for p: AudioStreamPlayer in _pool:
+			p.stop()
+	music(_track)
 
 
+## Set by the slider. Dragged to nothing it mutes, and the level from before is kept for the
+## note to bring back.
 func set_volume(v: float) -> void:
-	volume = clampf(v, 0.0, 1.0)
-	Store.data.profile["volume"] = volume
-	Store.save()
+	v = clampf(v, 0.0, 1.0)
+	if v <= 0.0:
+		muted = true
+	else:
+		volume = v
+		muted = false
+	_save()
 	_apply()
 
 
 func set_muted(on: bool) -> void:
 	muted = on
+	if not muted and volume <= 0.0:
+		volume = DEFAULT
+	_save()
+	_apply()
+
+
+func _save() -> void:
+	Store.data.profile["volume"] = volume
 	Store.data.profile["muted"] = muted
 	Store.save()
-	_apply()
-	music(_track)
