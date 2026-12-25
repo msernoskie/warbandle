@@ -31,7 +31,7 @@ const SOUNDS := {
 	"win": ["sfx/Success1.wav"],
 	"lose": ["sfx/GameOver.wav"],
 }
-const MUSIC := {"setup": "music/Village.ogg", "battle": "music/Fight.ogg"}
+const MUSIC := {"setup": "music/Village.wav", "battle": "music/Fight.wav"}
 ## The least time, in seconds, between two plays of the same sound. A battle can land a dozen
 ## hits in one frame; played all at once they are only noise.
 const GAP := {"hit": 0.07, "die": 0.09, "boom": 0.12, "cast": 0.12, "fizz": 0.12, "heal": 0.2, "pick": 0.03}
@@ -98,10 +98,18 @@ func music(track: String) -> void:
 		_music.stop()
 		return
 	var s: AudioStream = load(f)
+	if s == null:
+		_music.stop()
+		return
 	if _music.stream == s and _music.playing:
 		return
-	if s is AudioStreamOggVorbis:
-		(s as AudioStreamOggVorbis).loop = true
+	# Looping is set on the stream itself. No stream class is named here: the slim web engine
+	# leaves out formats it does not need, and a class that is not there would stop this whole
+	# script from loading.
+	if "loop" in s:
+		s.set("loop", true)
+	elif "loop_mode" in s:
+		s.set("loop_mode", 1)
 	_music.stream = s
 	_music.play()
 
