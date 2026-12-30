@@ -61,6 +61,17 @@ var _pops := 0
 
 
 var _foam_t := 0.0
+## True while the battle is still being fetched or its gold worked out. A coin turns over in the
+## middle of the enemy's half, where the enemy will stand: no words, and it goes when they arrive.
+var waiting := false:
+	set(v):
+		if waiting != v:
+			waiting = v
+			_wait_t = 0.0
+			_place_wait()
+			queue_redraw()
+var _wait_coin: TextureRect
+var _wait_t := 0.0
 ## Set when scenery is drawn behind the battlefield: the strips above and below the grid then
 ## show it instead of a dark fill.
 var see_through := false
@@ -121,8 +132,34 @@ func _ready() -> void:
 		row.move_child(_g_coins[1], row.get_child_count() - 1)
 	add_child(_gold)
 	_gold.hide()
+	var coin_tex := TsUi.tex("coin.png")
+	if coin_tex != null:
+		_wait_coin = TextureRect.new()
+		_wait_coin.texture = coin_tex
+		_wait_coin.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_wait_coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_wait_coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_wait_coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_wait_coin.z_index = 30
+		_wait_coin.hide()
+		add_child(_wait_coin)
 	resized.connect(_relayout)
 	_relayout()
+
+
+## Where the waiting coin turns: the middle of the enemy's half of the field.
+func _wait_at() -> Vector2:
+	return Vector2(Sim.COLS * 0.75, PAD_T + Sim.ROWS * 0.5) * cell
+
+
+func _place_wait() -> void:
+	if _wait_coin == null:
+		return
+	_wait_coin.visible = waiting
+	_wait_coin.size = Vector2(cell, cell) * 0.9
+	_wait_coin.pivot_offset = _wait_coin.size / 2.0
+	_wait_coin.position = _wait_at() - _wait_coin.size / 2.0
+	_wait_coin.scale = Vector2.ONE
 
 
 func _relayout() -> void:
@@ -130,6 +167,7 @@ func _relayout() -> void:
 		return
 	cell = size.x / Sim.COLS
 	_layer.position = Vector2(0, PAD_T * cell)
+	_place_wait()
 	_sync_gold()
 	if sim != null:
 		for v: UnitView in _views:
@@ -469,6 +507,13 @@ func _is_water(c: int, r: int) -> bool:
 
 
 func _process(delta: float) -> void:
+	if waiting:
+		# The coin turns on its upright axis, a full turn in a little over a second.
+		_wait_t += delta
+		if _wait_coin != null:
+			_wait_coin.scale.x = cos(_wait_t * 5.0)
+		else:
+			queue_redraw()
 	# Water foam is animated, so a board with water on it is redrawn ten times a second.
 	if Sprites.foam() != null:
 		var before := int(_foam_t * 10.0)
@@ -490,6 +535,9 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if waiting and _wait_coin == null:
+		# Without the art pack: a gold arc going round in the same place.
+		draw_arc(_wait_at(), cell * 0.3, _wait_t * 5.0, _wait_t * 5.0 + 4.4, 24, UI.GOLD, maxf(3.0, cell * 0.07), true)
 	if not see_through:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("2c3a22"))
 	# Everything below is drawn in grid space, shifted down past the top strip.

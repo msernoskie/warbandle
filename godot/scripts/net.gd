@@ -17,6 +17,8 @@ signal post_done(ok: bool, message: String)
 signal admin_checked(ok: bool)
 ## The site's database had a battle for this date.
 signal day_arrived(date: String)
+## The site was asked for this date's battle and has none, or did not answer in time.
+signal day_missing(date: String)
 ## The site said what day it is and what is in force.
 signal state_arrived
 
@@ -211,19 +213,40 @@ func want_state() -> void:
 ## carries the unit stats it was proven under. The site hands out any day that has started and
 ## refuses the ones that have not. A day already on this device is not asked for again.
 var _asked_days := {}
+## Dates asked for and not yet answered. While a date is here the game shows no battle for it:
+## the site's day comes with its gold, and a stand-in shown first would only be swapped out.
+var _pending_days := {}
+## How long the site gets to answer before the game goes on without it.
+const DAY_WAIT := 4.0
+
+
+func day_pending(date: String) -> bool:
+	return _pending_days.has(date)
 
 
 func want_day(date: String) -> void:
 	if not active() or _asked_days.has(date) or Store.server_days.has(date):
 		return
 	_asked_days[date] = true
+	_pending_days[date] = true
+	get_tree().create_timer(DAY_WAIT).timeout.connect(func(): _day_answered(date, false))
 	_call(HTTPClient.METHOD_GET, "/day?date=%s" % date.uri_encode(), "", func(code: int, d: Dictionary):
-		if code != 200 or not (d.get("day") is Dictionary):
-			return
-		var day = Store._clean(d.day)
+		var day = Store._clean(d.day) if code == 200 and d.get("day") is Dictionary else null
 		if day != null and int(day.gold) > 0:
 			Store.keep_server_day(date, day)
-			day_arrived.emit(date))
+			_day_answered(date, true)
+		else:
+			_day_answered(date, false))
+
+
+## The answer for a date is in (or the wait ran out). A day that turns up after the wait still
+## counts: it replaces the stand-in for as long as the player is setting up.
+func _day_answered(date: String, found: bool) -> void:
+	var was_pending := _pending_days.erase(date)
+	if found:
+		day_arrived.emit(date)
+	elif was_pending:
+		day_missing.emit(date)
 
 
 ## The helper that runs beside a local admin copy (tools/admin_server.py). It is the only way
