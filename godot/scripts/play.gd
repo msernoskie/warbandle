@@ -24,6 +24,9 @@ var slot := ""
 var test_lbl: Label
 var test_btn: Button
 var calib: Daily.Calib = null
+## True while the site is still being asked for this date's battle. Nothing of a battle is shown
+## until it answers: enemies on the field mean the gold is known and the game can be played.
+var _await_day := false
 var _pulse_tw: Tween = null
 ## The unit shown in the stats panel: {t, star, foe}. Empty hides the panel.
 var info := {}
@@ -90,8 +93,13 @@ func _ready() -> void:
 	Net.post_done.connect(_on_posted)
 	# Today's battle arriving from the site replaces the stand-in, as long as the player is still
 	# setting up and it really is a different board.
+	Net.day_missing.connect(func(d: String):
+		if d == date and _await_day:
+			boot())
 	Net.day_arrived.connect(func(d: String):
-		if d == date and sandbox == null and challenge == null and phase == "setup" and Store.get_scenario(date) == null and Store.key_for(Store.server_day(d)) != key:
+		if d == date and _await_day:
+			boot()
+		elif d == date and sandbox == null and challenge == null and phase == "setup" and Store.get_scenario(date) == null and Store.key_for(Store.server_day(d)) != key:
 			boot())
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -661,10 +669,17 @@ func boot() -> void:
 		UI.fill_card(item_btns[k], UI.tex_icon(Sprites.item_tex(k), 34), str(Sim.ITEMS[k].name), UI.FG, Sim.item_cost(k), Sim.item_about(k), UI.MUTED)
 	gold = -1
 	calib = null
+	_await_day = false
 	if int(day.get("gold", 0)) > 0:
 		gold = int(day.gold)
 	elif Store.get_gold(slot, key) > 0:
 		gold = Store.get_gold(slot, key)
+	elif sandbox == null and challenge == null and Net.day_pending(date):
+		# The site's answer is on its way and brings the day's gold with it. Wait for it rather
+		# than work a stand-in out: boot runs again when the answer is in, or when it is not coming.
+		_await_day = true
+		name_lbl.text = ""
+		blurb_lbl.text = ""
 	else:
 		calib = Daily.Calib.new(day.enemies, slot, day.get("terrain", []))
 	refresh()
@@ -688,10 +703,12 @@ func refresh() -> void:
 		while spent() > gold and not st.army.is_empty():
 			st.army.pop_back()
 			pick = -1
-	# The badge shows what is left and the total, each with a coin; until the gold is known, a note.
+	# The badge shows what is left and the total, each with a coin. Until the gold is known it is
+	# hidden and a coin turns on the field instead.
 	board.gold_left = maxi(0, gold - spent()) if gold >= 0 else 0
 	board.gold_total = gold
-	board.gold_text = "Scouting..." if gold < 0 else ""
+	board.gold_text = ""
+	board.waiting = gold < 0 and phase == "setup"
 	att_lbl.text = str(st.attempts)
 	best_lbl.text = ("%.2fs" % st.best) if st.won else "none"
 	start_btn.disabled = gold < 0 or (phase == "setup" and st.army.is_empty())
@@ -751,7 +768,9 @@ func refresh() -> void:
 		for p in st.army:
 			if int(p.s) != 2 and _ones(str(p.t)) >= 3:
 				board.hints.append(Vector2i(int(p.c), int(p.r)))
-		board.show_setup(st.army, day.enemies, Vector2i(int(a.c), int(a.r)) if a != null else Vector2i(-1, -1), day.get("terrain", []))
+		# The enemy is not shown until the gold is known: a field with enemies on it is one that
+		# can be played.
+		board.show_setup(st.army, day.enemies if gold >= 0 else [], Vector2i(int(a.c), int(a.r)) if a != null else Vector2i(-1, -1), day.get("terrain", []))
 
 
 func _info_star(s: int) -> void:
@@ -1211,7 +1230,9 @@ func _on_start() -> void:
 
 func _process(delta: float) -> void:
 	if calib != null:
-		calib.advance(8)
+		# Nothing can be done on the field until the gold is known, so the working out gets most
+		# of each frame.
+		calib.advance(40)
 		if calib.done:
 			gold = calib.gold
 			if sandbox == null:
