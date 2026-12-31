@@ -21,7 +21,7 @@ openxr = "no"
 # Modules: start from none and add back only what the game needs.
 modules_enabled_by_default = "no"
 module_gdscript_enabled = "yes"      # the game's code
-module_regex_enabled = "yes"         # RegEx in the info panel
+module_regex_enabled = "yes"         # RegEx in the info card
 module_freetype_enabled = "yes"      # fonts
 module_text_server_fb_enabled = "yes"  # simple text engine (Latin text only)
 module_svg_enabled = "yes"           # built-in theme icons (arrows, checkboxes)

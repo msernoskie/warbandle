@@ -155,10 +155,12 @@ func _ready() -> void:
 				play.refresh()
 				play._on_start()
 		if arg.begins_with("--stat="):
-			# Test hook: show the fighter in the info panel and open the help book at one stat.
-			play.info = {"t": "fighter", "star": 1, "foe": false}
-			play.refresh()
+			# Test hook: open the help book at one stat.
 			play.book.open_stat(arg.substr(7))
+		if arg.begins_with("--card="):
+			# Test hook: hold the info card open for a picture. --card=tank, --card=fire (an item),
+			# --card=warlord (an enemy), or --card=army for a 2-star unit on the field with an item.
+			_pin_card.call_deferred(arg.substr(7))
 		if arg.begins_with("--book="):
 			play.book.page = arg.substr(7)
 			play.book._render()
@@ -167,7 +169,6 @@ func _ready() -> void:
 		print("DEBUG " + play.debug_json())
 	if OS.get_cmdline_user_args().has("--longhint"):
 		play.say("This is a deliberately long status message to check that the hint box keeps its height when the text would need three or four lines to show in full, which used to push the battlefield around.")
-		play.info = {"t": "slinger", "star": 1, "foe": true}
 		play.refresh()
 	if OS.get_cmdline_user_args().has("--merge"):
 		play.demo_merge()
@@ -246,6 +247,8 @@ func _ready() -> void:
 		_probe_ghost.call_deferred()
 	if OS.get_cmdline_user_args().has("--no-gold"):
 		_probe_no_gold.call_deferred()
+	if OS.get_cmdline_user_args().has("--hover-card"):
+		_probe_hover_card.call_deferred()
 
 
 func _add_admin() -> void:
@@ -405,16 +408,18 @@ func _probe_min_size() -> void:
 			play.say(long_msg)
 			play.refresh(),
 	}
+	# The info card lies over the screen, outside the layout: with it up, for a unit at either
+	# star, an enemy or an item, the layout must be exactly what it was.
+	var corner_cell := Rect2(get_viewport_rect().size - Vector2(70, 70), Vector2(60, 60))
 	for t in Sim.PLAYER_TYPES:
 		states["shop " + t] = func(): play._on_shop(t)
-		states["2-star " + t] = func():
-			play._on_shop(t)
-			play._info_star(2)
+		states["card " + t] = func(): play.card.pin({"key": "t", "rect": play.shop_btns[t].get_global_rect(), "what": {"t": t, "star": 1, "foe": false}})
+		states["card 2-star " + t] = func(): play.card.pin({"key": "t", "rect": corner_cell, "what": {"t": t, "star": 2, "foe": false, "item": "health"}})
 	for e in Sim.defs:
 		if not Sim.PLAYER_TYPES.has(e):
-			states["foe " + e] = func():
-				play.info = {"t": e, "star": 1, "foe": true}
-				play.refresh()
+			states["card foe " + e] = func(): play.card.pin({"key": "t", "rect": corner_cell, "what": {"t": e, "star": 1, "foe": true}})
+	for k in Sim.ITEMS:
+		states["card item " + k] = func(): play.card.pin({"key": "t", "rect": play.item_btns[k].get_global_rect(), "what": {"item": k}})
 	var was := bool(Store.data.profile.get("book_open", false))
 	var layout: Control = get_child(0)
 	var field: Control = play.board.get_parent().get_parent()
@@ -433,32 +438,36 @@ func _probe_min_size() -> void:
 				first_min = mn
 				first_field = field.size
 			var ok := mn == first_min and field.size == first_field and mn.x <= 1280.0 and mn.y <= 800.0
+			# A card that is up is whole: on the screen, with none of its words cut off.
+			var card_rect := play.card.get_global_rect()
+			if play.card.showing():
+				ok = ok and get_viewport_rect().encloses(card_rect) and play.card.text_fits()
 			if not ok:
 				bad += 1
-			print("MIN %s book_%s %-16s min=%s view=%s field=%s info=%s" % ["ok  " if ok else "FAIL", "closed" if closed else "open", k, mn, get_viewport_rect().size, field.size, play.info_panel.size])
+			print("MIN %s book_%s %-22s min=%s view=%s field=%s card=%s" % ["ok  " if ok else "FAIL", "closed" if closed else "open", k, mn, get_viewport_rect().size, field.size, card_rect.size if play.card.showing() else Vector2.ZERO])
+			play.card.unpin()
 	Store.data.profile["book_open"] = was
 	print("MIN RESULT: %s" % ("layout is steady" if bad == 0 else "%d states change or overflow the layout" % bad))
 	get_tree().quit(1 if bad > 0 else 0)
 
 
-## Where every control under a node sits on screen, keyed by its place in the tree. The stat
-## slips themselves are left out.
+## Where every control under a node sits on screen, keyed by its place in the tree. The info
+## card is left out.
 func _snap(n: Node, path: String, out: Dictionary) -> void:
 	# Start swells on its own after ten seconds unpressed; that is not a click moving it.
 	# Merge and Sell pulse the same way while they are asking for a click.
 	if play != null and (n == play.start_btn or n == play.sell_btn or n == play.merge_btn):
 		return
-	# The name is one line, or two when the unit carries an item, centred in a row of fixed
-	# height: its own box changes with its text and nothing around it does.
-	if play != null and n == play.info_name:
+	# The info card comes and goes with the pointer, over the screen and outside the layout.
+	if play != null and n == play.card:
+		return
+	# The gold left pops as it counts to its new value: the number swelling, not anything moving.
+	if play != null and play.board != null and n == play.board._g_left:
 		return
 	if n is Control:
 		if not (n as Control).is_visible_in_tree():
 			return
 		out[path] = [(n as Control).get_global_rect(), n.get_class(), str(n.get("text")).left(18) if n.get("text") != null else ""]
-	# The stat slips are rebuilt for whatever is shown; the row they sit in must not move.
-	if play != null and n == play.info_stats:
-		return
 	for i in n.get_child_count():
 		_snap(n.get_child(i), "%s/%d" % [path, i], out)
 
@@ -484,6 +493,8 @@ func _probe_click_shift() -> void:
 			ev.position = at
 			ev.global_position = at
 			get_viewport().push_input(ev, true)
+	# The army on the board is the player's own for the day: it is put back at the end.
+	var army_was: Array = play.st.army.duplicate(true)
 	var steps: Array = []
 	steps.append(["place tank", func():
 		play._on_shop("tank")
@@ -529,6 +540,8 @@ func _probe_click_shift() -> void:
 			bad += 1 if not moved.is_empty() else 0
 			prev = now
 	print("SHIFT RESULT: %s" % ("nothing moves" if bad == 0 else "%d clicks move something" % bad))
+	play.st.army = army_was
+	play.persist()
 	get_tree().quit(1 if bad > 0 else 0)
 
 
@@ -612,6 +625,255 @@ func _probe_no_gold() -> void:
 	play.st.army = army_was
 	play.persist()
 	get_tree().quit(0)
+
+
+## Test hook (--card=<name>): hold the info card open as it comes up for that thing, for a picture.
+func _pin_card(what: String) -> void:
+	for i in 600:
+		if play.gold >= 0:
+			break
+		await get_tree().process_frame
+	for i in 5:
+		await get_tree().process_frame
+	if what == "army":
+		# Shown only: nothing here is saved.
+		play.st.army = [{"t": "fighter", "c": 2, "r": 3, "s": 2, "i": "fire"}]
+		play.refresh()
+		await get_tree().process_frame
+		play.card.pin({"key": "t", "rect": play.board.cell_global_rect(Vector2i(2, 3)), "what": {"t": "fighter", "star": 2, "foe": false, "item": "fire"}})
+	elif Sim.ITEMS.has(what):
+		play.card.pin({"key": "t", "rect": play.item_btns[what].get_global_rect(), "what": {"item": what}})
+	elif Sim.PLAYER_TYPES.has(what):
+		play.card.pin({"key": "t", "rect": play.shop_btns[what].get_global_rect(), "what": {"t": what, "star": 1, "foe": false}})
+	elif Sim.defs.has(what) and not play.day.enemies.is_empty():
+		# Beside an enemy of that kind if today's battle has one, otherwise beside its first enemy.
+		var e: Dictionary = play.day.enemies[0]
+		for x in play.day.enemies:
+			if str(x.t) == what:
+				e = x
+				break
+		play.card.pin({"key": "t", "rect": play.board.cell_global_rect(Vector2i(int(floor(e.x)), int(floor(e.y)))), "what": {"t": what, "star": 1, "foe": true}})
+
+
+## How many controls differ between two pictures of the screen taken with _snap, with the first few named.
+func _snap_diff(prev: Dictionary, now: Dictionary) -> Array:
+	var moved: Array = []
+	for k in now:
+		if not prev.has(k):
+			moved.append("%s %s '%s' appeared" % [k, now[k][1], now[k][2]])
+		elif prev[k][0] != now[k][0]:
+			moved.append("%s %s '%s' %s -> %s" % [k, now[k][1], now[k][2], prev[k][0], now[k][0]])
+	for k in prev:
+		if not now.has(k):
+			moved.append("%s %s '%s' went away" % [k, prev[k][1], prev[k][2]])
+	return moved
+
+
+## Test hook (--hover-card): move a pointer the way a player does and check the info card. It comes
+## up only after the pointer has rested half a second on a unit or an item, beside that thing and
+## whole on the screen. It stays where it came up while the pointer is on it. It goes when the
+## pointer leaves. A click puts it away. And none of this moves anything else on the screen.
+## With --shots=<dir> a picture of each card is saved.
+func _probe_hover_card() -> void:
+	var shots := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			shots = a.get_slice("=", 1)
+	var bad := [0]
+	var check := func(what: String, ok: bool, detail: String = ""):
+		print("CARD %s %s%s" % ["ok  " if ok else "FAIL", what, ("   " + detail) if detail != "" else ""])
+		if not ok:
+			bad[0] += 1
+	# device -1 is how the engine marks a mouse event it made up from a finger on a touch screen.
+	var move := func(at: Vector2):
+		var mv := InputEventMouseMotion.new()
+		mv.position = at
+		mv.global_position = at
+		get_viewport().push_input(mv, true)
+	var button := func(at: Vector2, down: bool, device: int = 0):
+		var ev := InputEventMouseButton.new()
+		ev.device = device
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = at
+		ev.global_position = at
+		get_viewport().push_input(ev, true)
+	var wait := func(secs: float):
+		await get_tree().create_timer(secs).timeout
+	var shot := func(file: String):
+		if shots != "":
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/card_%s.png" % [shots, file])
+	for i in 600:
+		if play.gold >= 0:
+			break
+		await get_tree().process_frame
+	for i in 5:
+		await get_tree().process_frame
+	# The army and the help book are the player's own: both are put back at the end.
+	var army_was: Array = play.st.army.duplicate(true)
+	var book_was := bool(Store.data.profile.get("book_open", false))
+	play.book.set_collapsed(true)
+	play.st.army = []
+	play.refresh()
+	# Long enough for the gold badge to finish counting back up.
+	await wait.call(0.6)
+	var card: InfoCard = play.card
+	var view := get_viewport_rect()
+	# Somewhere with nothing to ask about: the empty middle of the tab bar.
+	var away: Vector2 = play.act_lbl.get_global_rect().get_center()
+	var before := {}
+	_snap(self, "", before)
+
+	# A unit in the shop: nothing before half a second, the card after it.
+	var tank: Rect2 = play.shop_btns["tank"].get_global_rect()
+	move.call(away)
+	move.call(tank.get_center())
+	await wait.call(0.3)
+	check.call("nothing comes up before half a second", not card.showing())
+	await wait.call(0.45)
+	check.call("the card comes up after half a second on a shop unit", card.showing() and card.shown_key() == "shop:tank", card.shown_key())
+	var r1: Rect2 = card.get_global_rect()
+	check.call("it is whole on the screen, no words cut off", view.encloses(r1) and card.text_fits(), str(r1))
+	check.call("it touches the thing it is about", r1.grow(1.0).intersects(tank))
+	check.call("it is small", r1.size.x <= 360.0 and r1.size.y <= 230.0, str(r1.size))
+	var now := {}
+	_snap(self, "", now)
+	var moved := _snap_diff(before, now)
+	check.call("nothing else on the screen moved", moved.is_empty(), "; ".join(moved.slice(0, 4)))
+	await shot.call("shop_unit")
+
+	# Onto the card: it stays where it came up.
+	move.call(Vector2(r1.position.x + 12.0, tank.get_center().y))
+	await get_tree().process_frame
+	move.call(r1.get_center())
+	await wait.call(0.4)
+	check.call("it stays where it came up while the pointer is on it", card.showing() and card.get_global_rect() == r1, str(card.get_global_rect()))
+
+	# The star tabs change the numbers and nothing else.
+	var tab2: Vector2 = card._tabs[1].get_global_rect().get_center()
+	move.call(tab2)
+	button.call(tab2, true)
+	button.call(tab2, false)
+	for i in 3:
+		await get_tree().process_frame
+	check.call("the 2-star tab works and the card keeps its place and size", card.showing() and card.star() == 2 and card.get_global_rect() == r1 and card.text_fits(), "star=%d %s" % [card.star(), card.get_global_rect()])
+	await shot.call("shop_unit_2star")
+
+	# A stat's name opens the help book at that stat, and the card is still there.
+	var slip: Rect2 = (card._stats.get_child(0) as Control).get_global_rect()
+	var cap := Vector2(slip.get_center().x, slip.position.y + 8.0)
+	move.call(cap)
+	button.call(cap, true)
+	button.call(cap, false)
+	for i in 4:
+		await get_tree().process_frame
+	check.call("a stat's name opens the help book", not play.book.collapsed and card.showing() and card.get_global_rect() == r1)
+	play.book.set_collapsed(true)
+	for i in 3:
+		await get_tree().process_frame
+
+	# Off the card: it goes.
+	move.call(away)
+	await wait.call(0.3)
+	check.call("it goes when the pointer leaves", not card.showing())
+
+	# Passing over things without resting on one brings nothing up.
+	var archer: Vector2 = play.shop_btns["archer"].get_global_rect().get_center()
+	move.call(play.shop_btns["fighter"].get_global_rect().get_center())
+	await wait.call(0.3)
+	move.call(archer)
+	await wait.call(0.3)
+	check.call("passing from one thing to the next brings nothing up", not card.showing())
+	await wait.call(0.45)
+	check.call("resting on the second one does", card.showing() and card.shown_key() == "shop:archer", card.shown_key())
+
+	# A click puts it away, and it stays away while the pointer rests where it clicked.
+	button.call(archer, true)
+	button.call(archer, false)
+	await get_tree().process_frame
+	check.call("a click puts the card away", not card.showing())
+	await wait.call(0.8)
+	check.call("and it stays away while the pointer rests there", not card.showing())
+	move.call(away)
+	await wait.call(0.1)
+	move.call(archer)
+	await wait.call(0.75)
+	check.call("leaving and coming back brings it up again", card.showing() and card.shown_key() == "shop:archer")
+	move.call(away)
+	await wait.call(0.3)
+
+	# An item in the shop. The last one is the lowest thing on the screen: its card must still be whole.
+	var last_item: String = Sim.ITEMS.keys()[-1]
+	var item_rect: Rect2 = play.item_btns[last_item].get_global_rect()
+	move.call(Vector2(item_rect.get_center().x, item_rect.position.y + 6.0))
+	await wait.call(0.75)
+	check.call("an item's card comes up, whole on the screen", card.showing() and card.shown_key() == "item:" + last_item and view.encloses(card.get_global_rect()) and card.text_fits(), "%s %s" % [card.shown_key(), card.get_global_rect()])
+	await shot.call("item")
+	move.call(away)
+	await wait.call(0.3)
+
+	# A unit on the field, 2-star and carrying an item.
+	play.st.army = [{"t": "tank", "c": 1, "r": 2, "s": 2, "i": "health"}]
+	play.refresh()
+	for i in 3:
+		await get_tree().process_frame
+	var cell: Rect2 = play.board.cell_global_rect(Vector2i(1, 2))
+	move.call(cell.get_center())
+	await wait.call(0.75)
+	check.call("a unit on the field brings up its card at its own star", card.showing() and card.shown_key().begins_with("cell:1,2") and card.star() == 2 and view.encloses(card.get_global_rect()) and card.get_global_rect().grow(1.0).intersects(cell), "%s star=%d" % [card.shown_key(), card.star()])
+	await shot.call("field_unit")
+	move.call(away)
+	await wait.call(0.3)
+
+	# An enemy, the one furthest right: its card has to turn to the left to stay on the screen.
+	var foe: Dictionary = play.day.enemies[0]
+	for e in play.day.enemies:
+		if float(e.x) > float(foe.x):
+			foe = e
+	var foe_cell: Rect2 = play.board.cell_global_rect(Vector2i(int(floor(foe.x)), int(floor(foe.y))))
+	move.call(foe_cell.get_center())
+	await wait.call(0.75)
+	check.call("an enemy brings up its card, whole on the screen", card.showing() and view.encloses(card.get_global_rect()) and card.text_fits() and card.get_global_rect().grow(1.0).intersects(foe_cell), "%s %s" % [card.shown_key(), card.get_global_rect()])
+	await shot.call("enemy")
+	move.call(away)
+	await wait.call(0.3)
+
+	# Placing a unit with a click brings nothing up, however long the pointer then rests on it.
+	play._on_shop("fighter")
+	var empty: Vector2 = play.board.cell_global_rect(Vector2i(0, 0)).get_center()
+	move.call(empty)
+	await get_tree().process_frame
+	button.call(empty, true)
+	button.call(empty, false)
+	await get_tree().process_frame
+	check.call("a click on an empty square placed a unit", play._unit_at(0, 0) >= 0)
+	await wait.call(0.8)
+	check.call("and brought no card up over the field", not card.showing())
+	move.call(play.board.cell_global_rect(Vector2i(0, 5)).get_center())
+	await wait.call(0.1)
+	move.call(empty)
+	await wait.call(0.75)
+	check.call("coming back to rest on that unit does", card.showing() and card.shown_key().begins_with("cell:0,0"), card.shown_key())
+	move.call(away)
+	await wait.call(0.3)
+
+	# On a touch screen a tap is the only way to ask.
+	var mage: Vector2 = play.shop_btns["mage"].get_global_rect().get_center()
+	button.call(mage, true, InputEvent.DEVICE_ID_EMULATION)
+	button.call(mage, false, InputEvent.DEVICE_ID_EMULATION)
+	await wait.call(0.75)
+	check.call("a tap on a touch screen brings the card up", card.showing() and card.shown_key() == "shop:mage", card.shown_key())
+	button.call(away, true, InputEvent.DEVICE_ID_EMULATION)
+	button.call(away, false, InputEvent.DEVICE_ID_EMULATION)
+	await wait.call(0.3)
+	check.call("and a tap somewhere else puts it away", not card.showing())
+
+	play.st.army = army_was
+	play.persist()
+	play.book.set_collapsed(not book_was)
+	print("CARD RESULT: %s" % ("the info card behaves" if bad[0] == 0 else "%d checks failed" % bad[0]))
+	get_tree().quit(1 if bad[0] > 0 else 0)
 
 
 ## The sound panel at the header's right end: a note to click for mute, and a slider under it
