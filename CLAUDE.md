@@ -16,7 +16,8 @@ the root node, so nearly every change is a `.gd` edit.
 | `scripts/daily.gd` (`Daily`) | Dates, `gen_day(date, salt)`, army cost, merge and split, gold calibration (`Daily.Calib`). |
 | `scripts/store.gd` (autoload `Store`) | Saved data. Published data in `res://data/published.json`, bundled proven days in `res://data/days.json`, per-device data in `user://warband.json`. `is_admin()`. |
 | `scripts/net.gd` (autoload `Net`) | Shared leaderboard and admin check against the hosting site's API. Inactive on desktop and localhost. |
-| `scripts/play.gd` (`Play`) | The play screen: unit and item cards, Start, the controls, the stats panel, results, debug export. |
+| `scripts/play.gd` (`Play`) | The play screen: unit and item cards, Start, the controls, results, debug export. |
+| `scripts/info_card.gd` (`InfoCard`) | The small card with a unit's or an item's stats and ability. It comes up beside whatever the pointer rests on for half a second, over the screen and outside the layout. |
 | `scripts/board.gd` | The battlefield: drawing, clicks and drags, battle playback from sim events. |
 | `scripts/unit_view.gd` | One unit on the board: sprite, bars, item badge, hit and death tweens. |
 | `scripts/sprites.gd` (`Sprites`) | Built-in 8x8 pixel art and the optional Tiny Swords sheets (`SKINS`, `FX`). |

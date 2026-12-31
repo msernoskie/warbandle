@@ -700,6 +700,22 @@ func _inside(p: Vector2i) -> bool:
 	return p.x >= 0 and p.x < Sim.COLS and p.y >= 0 and p.y < Sim.ROWS
 
 
+## The square under a point on the screen, or (-1, -1) when the point is off the grid.
+func cell_at_global(p: Vector2) -> Vector2i:
+	var c := _cell_at(get_global_transform().affine_inverse() * p)
+	return c if _inside(c) else Vector2i(-1, -1)
+
+
+## Where a square is on the screen.
+func cell_global_rect(c: Vector2i) -> Rect2:
+	return get_global_transform() * Rect2(Vector2(c.x, c.y + PAD_T) * cell, Vector2(cell, cell))
+
+
+## True while a unit is being carried from one square to another.
+func dragging() -> bool:
+	return _dragging
+
+
 ## A press and release on the same square is a click. Pressing one of your own units while placing
 ## and moving the pointer picks it up; letting go over another square drops it there.
 func _gui_input(ev: InputEvent) -> void:

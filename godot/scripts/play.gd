@@ -28,19 +28,11 @@ var calib: Daily.Calib = null
 ## until it answers: enemies on the field mean the gold is known and the game can be played.
 var _await_day := false
 var _pulse_tw: Tween = null
-## The unit shown in the stats panel: {t, star, foe}. Empty hides the panel.
-var info := {}
 ## The potion picked in the item shop, waiting to be given to a unit. Empty when none.
 var sel_item := ""
 var item_btns := {}
-var info_panel: PanelContainer
-var info_icon: TextureRect
-var info_name: Label
-var info_tab1: Button
-var info_tab2: Button
-var info_stats: HBoxContainer
-var info_ab_icon: TextureRect
-var info_ab_lbl: RichTextLabel
+## What a unit or an item is, on a small card that comes up beside it when the pointer rests there.
+var card: InfoCard
 
 var board: Board
 var eyebrow: Label
@@ -351,8 +343,8 @@ func _ready() -> void:
 	# The hint is one line that never wraps: longer text is trimmed with an ellipsis (the full text
 	# is in the tooltip). A wrapping label is as tall as its text, and under the barracks that made
 	# the whole screen taller than the window whenever a message showed, so every click that set or
-	# cleared one resized the battlefield and pushed the panel under it off the bottom. The main
-	# screen moves it up into the empty middle of the tab bar, where it costs no height at all.
+	# cleared one resized the battlefield. The main screen moves it up into the empty middle of
+	# the tab bar, where it costs no height at all.
 	act_lbl = UI.label("", 13, UI.MUTED)
 	act_lbl.custom_minimum_size = Vector2(0, 22)
 	act_lbl.clip_text = true
@@ -385,72 +377,6 @@ func _ready() -> void:
 	_sell_glow.modulate.a = 0.0
 	sell_btn.add_child(_sell_glow)
 
-	var ip := UI.panel("")
-	info_panel = ip[0]
-	ip[1].add_theme_constant_override("separation", 2)
-	for side in ["top", "bottom"]:
-		ip[0].get_child(0).add_theme_constant_override("margin_" + side, 5)
-	left.add_child(info_panel)
-	var ih := HBoxContainer.new()
-	ih.add_theme_constant_override("separation", 10)
-	# Tall enough for a name plus the item it carries, so selecting a unit with an item changes nothing.
-	ih.custom_minimum_size = Vector2(0, 44)
-	ip[1].add_child(ih)
-	info_icon = UI.icon("tank", 40)
-	ih.add_child(info_icon)
-	info_name = UI.label("", 16, UI.GOLD)
-	info_name.custom_minimum_size = Vector2(130, 0)
-	ih.add_child(info_name)
-	info_ab_icon = TextureRect.new()
-	info_ab_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	info_ab_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	info_ab_icon.custom_minimum_size = Vector2(36, 36)
-	info_ab_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ih.add_child(info_ab_icon)
-	# Rich text, so the numbers can be white and "AD" can be a link into the help book.
-	info_ab_lbl = RichTextLabel.new()
-	info_ab_lbl.bbcode_enabled = true
-	info_ab_lbl.clip_contents = true
-	info_ab_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info_ab_lbl.add_theme_font_size_override("normal_font_size", 12)
-	# Always exactly three lines tall, which holds the longest description even with the help book
-	# open. The box must not follow its text (fit_content): a taller description made the panel
-	# taller and the battlefield above it smaller, so the battlefield jumped from unit to unit.
-	# In a very narrow window a fourth line scrolls inside the box.
-	info_ab_lbl.fit_content = false
-	info_ab_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	info_ab_lbl.scroll_active = true
-	info_ab_lbl.custom_minimum_size = Vector2(0, ceilf(info_ab_lbl.get_theme_font("normal_font").get_height(12) * 3.0))
-	info_ab_lbl.add_theme_color_override("default_color", UI.ABILITY)
-	info_ab_lbl.meta_underlined = true
-	info_ab_lbl.meta_clicked.connect(func(meta): book.open_stat(str(meta)))
-	# The description sits in its own box: a dark inset with a gold line.
-	var ab_box := PanelContainer.new()
-	ab_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ab_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var ab_sb := StyleBoxFlat.new()
-	ab_sb.bg_color = Color("2b303c") if TsUi.on() else Color(0.08, 0.07, 0.11, 0.6)
-	ab_sb.border_color = Color("b9973f") if TsUi.on() else Color("5f5880")
-	ab_sb.set_border_width_all(2)
-	ab_sb.set_corner_radius_all(5)
-	ab_sb.content_margin_left = 10
-	ab_sb.content_margin_right = 10
-	ab_sb.content_margin_top = 4
-	ab_sb.content_margin_bottom = 4
-	ab_box.add_theme_stylebox_override("panel", ab_sb)
-	ab_box.add_child(info_ab_lbl)
-	ih.add_child(ab_box)
-	info_tab1 = UI.button("1-STAR", _info_star.bind(1))
-	info_tab2 = UI.button("2-STAR", _info_star.bind(2))
-	for tb in [info_tab1, info_tab2]:
-		tb.toggle_mode = true
-		tb.custom_minimum_size = Vector2(80, 0)
-		tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ih.add_child(tb)
-	info_stats = HBoxContainer.new()
-	info_stats.add_theme_constant_override("separation", 2 if TsUi.on() else 14)
-	ip[1].add_child(info_stats)
-
 	# Units and items each sit in their own tray, under their own heading, so the two read apart.
 	var unit_tray := UI.tray()
 	barracks.add_child(unit_tray[0])
@@ -472,6 +398,7 @@ func _ready() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(_on_shop.bind(t))
+		b.set_meta("card", {"key": "shop:" + t, "what": {"t": t, "star": 1, "foe": false}})
 		UI.card(b)
 		shop.add_child(b)
 		shop_btns[t] = b
@@ -495,6 +422,7 @@ func _ready() -> void:
 		ib.clip_text = true
 		ib.add_theme_font_size_override("font_size", 13)
 		ib.pressed.connect(_on_item.bind(k))
+		ib.set_meta("card", {"key": "item:" + k, "what": {"item": k}})
 		UI.card(ib)
 		items.add_child(ib)
 		item_btns[k] = ib
@@ -503,6 +431,13 @@ func _ready() -> void:
 
 	book = Book.new()
 	add_child(book)
+
+	# The card for whatever the pointer rests on. It lies over the screen, outside this layout,
+	# so the battlefield keeps all the height under it.
+	card = InfoCard.new()
+	card.source = _hover_source
+	card.stat_asked.connect(func(k: String): book.open_stat(k))
+	add_child(card)
 
 	boot()
 
@@ -635,8 +570,9 @@ func boot() -> void:
 	phase = "setup"
 	sim = null
 	pick = -1
-	info = {}
 	sel_item = ""
+	if card != null:
+		card.close()
 	result.hide()
 	Sfx.music("setup")
 	test_bar.visible = sandbox != null or challenge != null or picked != ""
@@ -698,7 +634,6 @@ func persist() -> void:
 
 
 func refresh() -> void:
-	_render_info()
 	if gold >= 0:
 		while spent() > gold and not st.army.is_empty():
 			st.army.pop_back()
@@ -773,193 +708,6 @@ func refresh() -> void:
 		board.show_setup(st.army, day.enemies if gold >= 0 else [], Vector2i(int(a.c), int(a.r)) if a != null else Vector2i(-1, -1), day.get("terrain", []))
 
 
-func _info_star(s: int) -> void:
-	if info.is_empty():
-		return
-	info.star = s
-	_render_info()
-
-
-func _num(v: float) -> String:
-	return str(int(round(v))) if is_equal_approx(v, round(v)) else ("%.2f" % v).rstrip("0")
-
-
-## The panel under the board: every stat and the ability of the selected unit, at 1 star or 2 stars.
-## It is always there (showing the shop pick when nothing is selected) so the board never jumps.
-func _render_info() -> void:
-	# An item picked in the shop is what the panel is about, until a unit or an enemy is clicked.
-	var item := sel_item if info.is_empty() and Sim.ITEMS.has(sel_item) else ""
-	# Nothing picked anywhere: the panel keeps its size and says so.
-	var blank := info.is_empty() and item == "" and sel == ""
-	if info.is_empty() and item == "" and not blank:
-		info = {"t": sel, "star": 1, "foe": false}
-	# An item or the empty panel is about no unit; any unit will do for the numbers left unused.
-	var any_unit: String = sel if Sim.defs.has(sel) else str(Sim.defs.keys()[0])
-	var t: String = any_unit if item != "" or blank else str(info.t)
-	var d: Dictionary = Sim.defs[t]
-	var star: int = 1 if item != "" or blank else int(info.star)
-	var foe: bool = item == "" and not blank and bool(info.foe)
-	var m := 3.0 if star == 2 else 1.0
-	var carried := ""
-	if blank:
-		info_icon.texture = null
-		info_name.text = ""
-	elif item != "":
-		info_icon.texture = Sprites.item_tex(item)
-		info_icon.modulate = Color.WHITE
-		info_name.text = str(Sim.ITEMS[item].name)
-		info_name.add_theme_color_override("font_color", UI.FG)
-	else:
-		info_icon.texture = Sprites.tex(t)
-		info_icon.modulate = Sprites.tint_of(t)
-		if not foe and pick >= 0 and pick < st.army.size():
-			carried = str(st.army[pick].get("i", ""))
-		info_name.text = str(d.name) + ((" · " + str(d.element)) if d.has("element") else "") + ("  (enemy)" if foe else "") + (("\n+ " + str(Sim.ITEMS[carried].name)) if Sim.ITEMS.has(carried) else "")
-		info_name.add_theme_color_override("font_color", UI.FOE if foe else UI.NAME)
-	# The star tabs keep their place when they do not apply (an enemy, an item): hidden, they
-	# would hand their width to the description and everything beside them would move.
-	for tb in [info_tab1, info_tab2]:
-		tb.visible = true
-		tb.disabled = foe or item != "" or blank
-		tb.modulate.a = 0.0 if tb.disabled else 1.0
-		tb.mouse_filter = Control.MOUSE_FILTER_IGNORE if tb.disabled else Control.MOUSE_FILTER_STOP
-	info_tab1.button_pressed = star == 1
-	info_tab2.button_pressed = star == 2
-	UI.clear(info_stats)
-	# Every stat comes from the unit's own 1-star or 2-star numbers. On the 2-star tab, whatever differs
-	# from the 1-star version is picked out.
-	var rows: Array = []
-	# On the paper slips the longer names are shortened so ten slips fit on one line.
-	var short := {"Atk speed": "Atk spd", "Magic res": "Mag res", "Mana / sec": "Mana/s"} if TsUi.on() else {}
-	# A magic unit's damage stat is magic damage (MD), with its own entry in the help book.
-	var dmg: Array = ["Magic dmg", "atk"] if Sim.dmg_tag(t) == "MD" else ["Attack", "atk"]
-	short["Magic dmg"] = "Mag dmg"
-	for pair in [["Health", "hp"], dmg, ["Atk speed", "aspd"], ["Defence", "def"], ["Magic res", "mr"], ["Mana", "mana"], ["Mana / sec", "mgen"], ["Range", "range"], ["Move", "speed"]]:
-		var val2 := Sim.star_stat(t, pair[1], star)
-		rows.append([pair[0], val2, not is_equal_approx(val2, Sim.star_stat(t, pair[1], 1)), "md" if pair[0] == "Magic dmg" else pair[1]])
-	if not foe:
-		rows.append(["Cost", float(d.cost) * m, true, "cost"])
-	if item != "":
-		# An item has no stats of its own, only what it costs.
-		rows = [["Cost", float(Sim.item_cost(item)), true, "cost"]]
-	elif blank:
-		# One slip, unseen, holds the row's height.
-		rows = [["Cost", 0.0, true, "cost"]]
-	# With the art pack each stat sits on a slip of pale paper in dark ink.
-	var paper := TsUi.on() and TsUi.tex("paper.png") != null
-	for row in rows:
-		var v := VBoxContainer.new()
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_theme_constant_override("separation", -2 if paper else 0)
-		# The stat's name is what explains it: hovering it asks "What is X?" and clicking opens the
-		# help book at that stat. A small info mark at its top right shows that it can be asked.
-		var key: String = row[3]
-		var cap := HBoxContainer.new()
-		cap.add_theme_constant_override("separation", 2)
-		cap.alignment = BoxContainer.ALIGNMENT_CENTER if paper else BoxContainer.ALIGNMENT_BEGIN
-		cap.mouse_filter = Control.MOUSE_FILTER_STOP
-		cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		cap.tooltip_text = "What is %s?" % ("magic damage" if row[0] == "Magic dmg" else str(row[0]).to_lower())
-		cap.gui_input.connect(func(e: InputEvent):
-			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-				book.open_stat(key))
-		var cl := UI.label(str(short.get(row[0], row[0])).to_upper(), 9 if paper else 10, Color("7d6848") if paper else UI.MUTED)
-		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cap.add_child(cl)
-		if TsUi.tex("info.png") != null:
-			var mark := UI.tex_icon(TsUi.tex("info.png"), 10)
-			mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			cap.add_child(mark)
-		v.add_child(cap)
-		var val: float = row[1]
-		var txt := "Melee" if row[0] == "Range" and val <= 0.0 else _num(val)
-		# Cost is always gold; the stats a 2-star triples are picked out in blue.
-		var col := UI.GOLD if row[0] == "Cost" else (UI.ALLY if star == 2 and row[2] else UI.FG)
-		if paper:
-			col = Color("a06a08") if row[0] == "Cost" else (Color("1c6ea6") if star == 2 and row[2] else Color("3b2a1a"))
-		var num := UI.label(txt, 16, col)
-		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if paper else HORIZONTAL_ALIGNMENT_LEFT
-		v.add_child(num)
-		if paper:
-			var slip := PanelContainer.new()
-			var sb := TsUi.slip(0.4)
-			sb.content_margin_left = 3.0
-			sb.content_margin_right = 3.0
-			sb.content_margin_top = 2.0
-			sb.content_margin_bottom = 2.0
-			slip.add_theme_stylebox_override("panel", sb)
-			slip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			slip.add_child(v)
-			info_stats.add_child(slip)
-		else:
-			info_stats.add_child(v)
-	if item != "" or blank:
-		# The one slip stays a slip's width, at the left, where a unit's first stat is.
-		for i in 9:
-			var pad := Control.new()
-			pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			info_stats.add_child(pad)
-		info_ab_icon.texture = null
-	if blank:
-		for c in info_stats.get_children():
-			(c as Control).modulate.a = 0.0
-			_no_mouse(c)
-		info_ab_lbl.tooltip_text = ""
-		info_ab_lbl.text = ""
-		return
-	if item != "":
-		var about := Sim.item_about(item)
-		info_ab_lbl.tooltip_text = "%s: %s" % [Sim.ITEMS[item].name, about]
-		info_ab_lbl.text = "[color=#%s]%s:[/color] %s" % [ABILITY_NAME.to_html(false), Sim.ITEMS[item].name, _ability_rich(about)]
-		return
-	info_ab_icon.texture = Sprites.ability_tex(t)
-	var desc := Sim.ability_desc(t, m)
-	info_ab_lbl.tooltip_text = "%s: %s" % [d.ability, desc]
-	info_ab_lbl.text = "[color=#%s]%s:[/color] %s" % [ABILITY_NAME.to_html(false), d.ability, _ability_rich(desc)]
-
-
-## The colour of an ability's name where its description is written out, so the name stands apart.
-const ABILITY_NAME := Color("ffb86b")
-## Words in an ability's description that name a stat, and the help book entry each opens
-## (Book.STAT_ENTRY). Longer phrases come first so "max health" is not read as just "health".
-const STAT_WORDS := [
-	["attack speed", "aspd"], ["magic resist", "mr"], ["magic damage", "md"], ["physical damage", "atk"],
-	["max health", "hp"], ["health", "hp"], ["defence", "def"], ["attack", "atk"], ["mana", "mana"],
-	["AD", "atk"], ["MD", "md"],
-]
-
-
-## An ability's description as rich text: numbers in white like the stats below it, and every
-## mention of a stat underlined and clickable, opening the help book at that stat.
-func _ability_rich(desc: String) -> String:
-	var white := UI.FG.to_html(false)
-	var words: Array = []
-	for w in STAT_WORDS:
-		words.append(str(w[0]))
-	var rx := RegEx.new()
-	# One pass over the text, so a link is never put inside another tag: either a number or a
-	# stat word. AD and MD match as written; the other words match in any case.
-	rx.compile("(\\d+(?:\\.\\d+)?%?)|\\b(AD|MD)\\b|(?i)\\b(" + "|".join(words.slice(0, words.size() - 2)) + ")\\b")
-	var out := ""
-	var at := 0
-	for m in rx.search_all(desc):
-		out += desc.substr(at, m.get_start() - at)
-		var hit := m.get_string()
-		if m.get_string(1) != "":
-			out += "[color=#%s]%s[/color]" % [white, hit]
-		else:
-			var key := ""
-			for w in STAT_WORDS:
-				if str(w[0]).to_lower() == hit.to_lower():
-					key = str(w[1])
-					break
-			out += "[url=%s]%s[/url]" % [key, hit]
-		at = m.get_end()
-	return out + desc.substr(at)
-
-
 func _ones(t: String) -> int:
 	var n := 0
 	for p in st.army:
@@ -1007,10 +755,6 @@ func _on_cell(c: int, r: int) -> void:
 		return
 	if c >= Sim.ZONE:
 		pick = -1
-		info = {}
-		for e in day.enemies:
-			if int(floor(e.x)) == c and int(floor(e.y)) == r:
-				info = {"t": str(e.t), "star": 1, "foe": true}
 		say("")
 		refresh()
 		return
@@ -1050,7 +794,6 @@ func _on_cell(c: int, r: int) -> void:
 	else:
 		st.army.append({"t": sel, "c": c, "r": r, "s": 1})
 		Sfx.play("place")
-	info = {"t": str(st.army[pick].t), "star": int(st.army[pick].s), "foe": false} if pick >= 0 else {}
 	persist()
 	refresh()
 
@@ -1073,7 +816,6 @@ func _on_drag(c0: int, r0: int, c1: int, r1: int) -> void:
 		st.army[i].r = r1
 		say("")
 	pick = -1
-	info = {}
 	persist()
 	refresh()
 
@@ -1090,7 +832,6 @@ func _on_right(c: int, r: int) -> void:
 	sel = ""
 	sel_item = ""
 	pick = -1
-	info = {}
 	say("")
 	persist()
 	refresh()
@@ -1114,24 +855,22 @@ func _act(what: String) -> void:
 			sel = ""
 			sel_item = ""
 	pick = -1
-	info = {}
 	persist()
 	refresh()
 
 
 ## Let go of whatever is selected: the shop's unit or item, and the unit picked on the board.
 func deselect() -> void:
-	if sel == "" and sel_item == "" and pick < 0 and info.is_empty():
+	if sel == "" and sel_item == "" and pick < 0:
 		return
 	sel = ""
 	sel_item = ""
 	pick = -1
-	info = {}
 	say("")
 	refresh()
 
 
-## A click anywhere that is not the board, the info panel or something to press (a card, a
+## A click anywhere that is not the board, the info card or something to press (a shop card, a
 ## button, a slider, a text box) lets go of the selection.
 func _input(ev: InputEvent) -> void:
 	if not (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT):
@@ -1140,17 +879,50 @@ func _input(ev: InputEvent) -> void:
 		return
 	var h: Node = get_viewport().gui_get_hovered_control()
 	while h != null:
-		if h == board or h == info_panel or h is BaseButton or h is Range or h is LineEdit or h is TextEdit:
+		if h == board or h == card or h is BaseButton or h is Range or h is LineEdit or h is TextEdit:
 			return
 		h = h.get_parent()
 	deselect()
 
 
-static func _no_mouse(n: Node) -> void:
-	if n is Control:
-		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for c in n.get_children():
-		_no_mouse(c)
+## What the pointer is on, for the info card: a shop card, an item card, or a square of the
+## field. A square always answers with its place; it names a unit only while the army is being
+## placed and nothing is being carried.
+func _hover_source() -> Dictionary:
+	if not is_visible_in_tree():
+		return {}
+	var n: Node = get_viewport().gui_get_hovered_control()
+	while n != null and n != self:
+		if n == board:
+			return _board_source()
+		if n.has_meta("card"):
+			var m: Dictionary = n.get_meta("card")
+			return {"at": m.key, "key": m.key, "rect": (n as Control).get_global_rect(), "what": m.what}
+		n = n.get_parent()
+	return {}
+
+
+func _board_source() -> Dictionary:
+	var c := board.cell_at_global(card.pointer)
+	if c.x < 0:
+		return {}
+	var out := {"at": "cell:%d,%d" % [c.x, c.y]}
+	if phase != "setup" or gold < 0 or board.dragging():
+		return out
+	var i := _unit_at(c.x, c.y)
+	if i >= 0:
+		var u: Dictionary = st.army[i]
+		out["what"] = {"t": str(u.t), "star": int(u.get("s", 1)), "foe": false, "item": str(u.get("i", ""))}
+		out["key"] = "%s:%s,%d,%s" % [out.at, u.t, out.what.star, out.what.item]
+	else:
+		for e in day.enemies:
+			if int(floor(e.x)) == c.x and int(floor(e.y)) == c.y:
+				out["what"] = {"t": str(e.t), "star": 1, "foe": true}
+				out["key"] = "%s:%s" % [out.at, e.t]
+				break
+	if out.has("key"):
+		out["rect"] = board.cell_global_rect(c)
+	return out
 
 
 func _on_shop(t: String) -> void:
@@ -1158,7 +930,6 @@ func _on_shop(t: String) -> void:
 	sel = t
 	sel_item = ""
 	pick = -1
-	info = {"t": t, "star": 1, "foe": false}
 	refresh()
 
 
@@ -1166,7 +937,6 @@ func _on_item(k: String) -> void:
 	Sfx.play("pick")
 	sel_item = "" if sel_item == k else k
 	pick = -1
-	info = {}
 	say("")
 	refresh()
 
@@ -1192,7 +962,6 @@ func _on_debug() -> void:
 func _on_clear() -> void:
 	st.army = []
 	pick = -1
-	info = {}
 	persist()
 	refresh()
 
@@ -1216,7 +985,6 @@ func _on_start() -> void:
 		return
 	st.attempts += 1
 	pick = -1
-	info = {}
 	persist()
 	say("")
 	sim = Sim.make(st.army, day.enemies, true, day.get("terrain", []))
@@ -1424,7 +1192,6 @@ func demo_merge() -> void:
 	_process(0.0)
 	st.army = [{"t": "archer", "c": 1, "r": 1, "s": 1}, {"t": "archer", "c": 1, "r": 2, "s": 1}, {"t": "archer", "c": 1, "r": 3, "s": 1}, {"t": "tank", "c": 3, "r": 5, "s": 1, "i": "health"}, {"t": "fighter", "c": 2, "r": 0, "s": 2, "i": "fire"}]
 	pick = 1
-	info = {"t": "archer", "star": 2, "foe": false}
 	refresh()
 
 
