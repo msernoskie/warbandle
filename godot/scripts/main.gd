@@ -421,6 +421,8 @@ func _probe_min_size() -> void:
 	for k in Sim.ITEMS:
 		states["card item " + k] = func(): play.card.pin({"key": "t", "rect": play.item_btns[k].get_global_rect(), "what": {"item": k}})
 	var was := bool(Store.data.profile.get("book_open", false))
+	# The army on the board is the player's own for the day: it is put back at the end.
+	var army_was: Array = play.st.army.duplicate(true)
 	var layout: Control = get_child(0)
 	var field: Control = play.board.get_parent().get_parent()
 	var bad := 0
@@ -447,6 +449,8 @@ func _probe_min_size() -> void:
 			print("MIN %s book_%s %-22s min=%s view=%s field=%s card=%s" % ["ok  " if ok else "FAIL", "closed" if closed else "open", k, mn, get_viewport_rect().size, field.size, card_rect.size if play.card.showing() else Vector2.ZERO])
 			play.card.unpin()
 	Store.data.profile["book_open"] = was
+	play.st.army = army_was
+	play.persist()
 	print("MIN RESULT: %s" % ("layout is steady" if bad == 0 else "%d states change or overflow the layout" % bad))
 	get_tree().quit(1 if bad > 0 else 0)
 
